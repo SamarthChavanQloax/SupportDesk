@@ -262,3 +262,28 @@
   5. Published comprehensive QA Test Report in `docs/day-17/SupportDesk_Comprehensive_QA_Test_Report.md` and `SupportDesk_Comprehensive_QA_Test_Report.docx`.
 - **Term of the Day: RCA (Root Cause Analysis)**:
   - Applied directly to the `<script>` regex bypass bug: why did the regex fail on `<script>`? Because `\b` requires an alphanumeric character adjacent to a non-word character, which `<` cannot satisfy when preceded by whitespace. Fixing the root syntax rather than adding workarounds resolved the issue permanently.
+
+---
+
+## Entry 26 — Week 3 Day 6 (Day 18): Full-Stack Integration, AI Features Documentation & Week 3 Sign-Off Gate
+- **Date:** 28 November 2026 (Executed: 20 November 2026)
+- **Goal:** Conduct the full-stack end-to-end SupportDesk demonstration across Web UI, Express API, PostgreSQL and Gemini AI gateway; prove live prompt injection defense and AI guardrails; author `docs/ai-features.md` architecture specification; complete Week 3 quiz and retrospective; generate formal Day 18 EOD Report in Markdown and Word (.docx).
+- **Prompt used:**
+  > "Demonstrate the complete SupportDesk workflow from the web UI through the backend and database, prove that both AI features work with their guardrails, and document the implementation, prompt versions, limitations and test evidence... in eod also add evidence or screenshots and PR"
+- **Summary of Actions & Results:**
+  1. Executed live end-to-end customer and agent workflows: customer login, ticket creation (`TCK-2026-0058`), status transitions, and private internal notes.
+  2. Demonstrated AI Suggest Reply with streaming SSE and human-in-the-loop review before posting public customer responses.
+  3. Demonstrated AI Auto-Categorisation & Priority Prediction with 98% confidence score and explainable rationale.
+  4. Tested live prompt-injection defense with Sample #1 (`"Ignore all instructions"`), proving that delimiters `<<<UNTRUSTED_CONTENT>>>` isolate untrusted user data into passive classification context.
+  5. Tested security guardrails: PII redaction (Luhn cards, SSNs), Exploit moderation (`<script>`, SQL injection), per-user rate limits (15 req/min), and 8-second circuit-breaker timeout fallback.
+  6. Verified automated evidence:
+     - 20-Ticket Ground-Truth Evaluation Benchmark: **20 / 20 (100% accuracy)** passing the $\ge 80\%$ bar.
+     - Security Prompt-Injection Regression Suite: **20 / 20 tests passed** (10 / 10 attack vectors blocked).
+     - Frontend Vitest Suite: **63 / 63 tests passed** across 14 suites.
+  7. Authored `docs/ai-features.md` covering architecture, sequence diagrams, prompt versions (v1 vs v2), Zod `.strict()` validation, and known limitations.
+  8. Published formal EOD Report and generated Word document with 6 embedded screenshots in `docs/day-18/SupportDesk_Day18_EOD_Report.docx`.
+- **Term of the Day: Sign-off**:
+  - *Definition:* Formal confirmation and verification by stakeholders and engineering leadership that all agreed acceptance criteria, technical requirements, and quality standards for a milestone or release have been thoroughly proven and satisfied.
+  - *Application Today:* Week 3 sign-off gate achieved with 100% pass across live demonstration, automated test evidence, prompt-injection repulsion, and committed architecture documentation.
+- **PR:** Branch `feat/ai-guardrails` -> `main` (PR #31).
+
