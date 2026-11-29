@@ -33,6 +33,46 @@ export interface TicketComment {
   author?: TicketCommentAuthor;
 }
 
+export interface TicketAttachment {
+  id: number;
+  ticketId: number;
+  commentId: number | null;
+  uploaderId: number;
+  fileName: string;
+  fileSize: number;
+  mimeType: string;
+  createdAt: string;
+  uploader?: { id: number; name: string; role?: string };
+}
+
+export interface TicketCsat {
+  rating: number;
+  comment: string | null;
+  ratedAt: string;
+}
+
+export interface TagItem {
+  id: number;
+  name: string;
+  color: string | null;
+}
+
+export interface TicketTagItem {
+  ticketId: number;
+  tagId: number;
+  tag: TagItem;
+}
+
+export interface TicketAuditLogItem {
+  id: number;
+  action: string;
+  fieldChanged: string | null;
+  oldValue: string | null;
+  newValue: string | null;
+  createdAt: string;
+  actor: { id: number; name: string; role?: string } | null;
+}
+
 export interface Ticket {
   id: number;
   reference: string;
@@ -41,6 +81,8 @@ export interface Ticket {
   status: TicketStatus;
   priority: TicketPriority;
   category: string | null;
+  slaDueTime?: string | null;
+  lastAgentReplyAt?: string | null;
   customerId: number;
   assigneeId: number | null;
   createdAt: string;
@@ -50,6 +92,10 @@ export interface Ticket {
   customer?: TicketUserSummary;
   assignee?: TicketUserSummary | null;
   comments?: TicketComment[];
+  attachments?: TicketAttachment[];
+  ticketTags?: TicketTagItem[];
+  auditLogs?: TicketAuditLogItem[];
+  csat?: TicketCsat | null;
 }
 
 export type TicketSummary = Ticket;
@@ -59,6 +105,10 @@ export interface TicketQueryParams {
   limit?: number;
   status?: TicketStatus;
   priority?: TicketPriority;
+  assigneeId?: number;
+  tagId?: number;
+  unassigned?: boolean;
+  overdue?: boolean;
   search?: string;
   sortBy?: 'createdAt' | 'updatedAt' | 'priority' | 'status' | 'title';
   sortOrder?: 'asc' | 'desc';
@@ -99,6 +149,10 @@ export async function fetchTickets(
   if (params?.limit) query.set('limit', String(params.limit));
   if (params?.status) query.set('status', params.status);
   if (params?.priority) query.set('priority', params.priority);
+  if (params?.assigneeId) query.set('assigneeId', String(params.assigneeId));
+  if (params?.tagId) query.set('tagId', String(params.tagId));
+  if (params?.unassigned) query.set('unassigned', 'true');
+  if (params?.overdue) query.set('overdue', 'true');
   if (params?.search && params.search.trim().length > 0) {
     query.set('search', params.search.trim());
   }
@@ -128,6 +182,103 @@ export async function fetchTicketById(id: number): Promise<Ticket> {
  */
 export async function createTicket(payload: CreateTicketPayload): Promise<Ticket> {
   const response = await apiClient.post<Ticket>('/tickets', payload);
+  return response.data;
+}
+
+export async function uploadTicketAttachment(
+  ticketId: number,
+  file: File,
+  commentId?: number
+): Promise<TicketAttachment> {
+  const dataBase64 = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+
+  const response = await apiClient.post<TicketAttachment>(
+    `/tickets/${ticketId}/attachments`,
+    {
+      fileName: file.name,
+      mimeType: file.type || 'text/plain',
+      dataBase64,
+      ...(commentId ? { commentId } : {}),
+    }
+  );
+  return response.data;
+}
+
+export async function deleteTicketAttachment(
+  ticketId: number,
+  attachmentId: number
+): Promise<{ deleted: boolean; id: number }> {
+  const response = await apiClient.delete<{ deleted: boolean; id: number }>(
+    `/tickets/${ticketId}/attachments/${attachmentId}`
+  );
+  return response.data;
+}
+
+export async function fetchAttachmentBlobUrl(
+  ticketId: number,
+  attachmentId: number,
+  accessToken: string | null
+): Promise<string> {
+  const baseUrl =
+    (import.meta.env.VITE_API_BASE_URL as string | undefined) ||
+    'http://localhost:3000';
+  const res = await fetch(
+    `${baseUrl.replace(/\/+$/, '')}/tickets/${ticketId}/attachments/${attachmentId}/download`,
+    {
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    }
+  );
+  if (!res.ok) {
+    throw new Error('Failed to download attachment');
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
+
+export async function rateTicket(
+  ticketId: number,
+  rating: number,
+  comment?: string
+): Promise<TicketCsat> {
+  const response = await apiClient.post<TicketCsat>(
+    `/tickets/${ticketId}/rating`,
+    { rating, ...(comment?.trim() ? { comment: comment.trim() } : {}) }
+  );
+  return response.data;
+}
+
+export async function fetchTags(): Promise<TagItem[]> {
+  const response = await apiClient.get<TagItem[]>('/tickets/tags');
+  return response.data;
+}
+
+export async function addTagToTicket(ticketId: number, tagId: number): Promise<TagItem> {
+  const response = await apiClient.post<TagItem>(`/tickets/${ticketId}/tags`, { tagId });
+  return response.data;
+}
+
+export async function removeTagFromTicket(
+  ticketId: number,
+  tagId: number
+): Promise<{ removed: boolean; ticketId: number; tagId: number }> {
+  const response = await apiClient.delete<{ removed: boolean; ticketId: number; tagId: number }>(
+    `/tickets/${ticketId}/tags/${tagId}`
+  );
+  return response.data;
+}
+
+export async function bulkUpdateTickets(payload: {
+  ticketIds: number[];
+  action: 'assign' | 'status';
+  assigneeId?: number | null;
+  status?: TicketStatus;
+}): Promise<{ updatedCount: number }> {
+  const response = await apiClient.post<{ updatedCount: number }>('/tickets/bulk', payload);
   return response.data;
 }
 

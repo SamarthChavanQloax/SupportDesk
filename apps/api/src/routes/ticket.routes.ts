@@ -5,6 +5,10 @@ import {
   createTicket,
   updateTicket,
   deleteTicket,
+  listTags,
+  addTagToTicket,
+  removeTagFromTicket,
+  bulkUpdateTickets,
 } from '../controllers/ticket.controller';
 import {
   getComments,
@@ -14,7 +18,13 @@ import {
   suggestReply,
   categorizeTicket,
 } from '../controllers/ai.controller';
+import { attachmentController } from '../controllers/attachment.controller';
 import { aiPerUserRateLimiter } from '../ai/guardrails/rate-limiter';
+import {
+  attachmentIdParamSchema,
+  createAttachmentSchema,
+  rateTicketSchema,
+} from '../validations/attachment.validation';
 import {
   validateParams,
   validateQuery,
@@ -25,6 +35,9 @@ import {
   ticketQuerySchema,
   createTicketSchema,
   updateTicketSchema,
+  ticketTagBodySchema,
+  ticketTagParamsSchema,
+  bulkTicketActionSchema,
 } from '../validations/ticket.validation';
 import { createCommentSchema } from '../validations/comment.validation';
 import { requireAuth, requireRole } from '../middlewares/auth.middleware';
@@ -36,6 +49,10 @@ router.use(requireAuth);
 
 // Customer, Agent, and Admin can list tickets (service scopes customer to own tickets only)
 router.get('/', requireRole('customer', 'agent', 'admin'), validateQuery(ticketQuerySchema), getTickets);
+
+// Tags directory & Bulk Actions (must be registered before /:id)
+router.get('/tags', requireRole('customer', 'agent', 'admin'), listTags);
+router.post('/bulk', requireRole('agent', 'admin'), validateBody(bulkTicketActionSchema), bulkUpdateTickets);
 
 // Customer, Agent, and Admin can read a ticket by ID (service enforces customer ownership)
 router.get('/:id', requireRole('customer', 'agent', 'admin'), validateParams(ticketIdParamSchema), getTicketById);
@@ -104,6 +121,52 @@ router.post(
   aiPerUserRateLimiter,
   requireRole('agent', 'admin'),
   categorizeTicket
+);
+
+// Attachments & Customer Satisfaction (CSAT)
+router.post(
+  '/:id/attachments',
+  requireRole('customer', 'agent', 'admin'),
+  validateParams(ticketIdParamSchema),
+  validateBody(createAttachmentSchema),
+  attachmentController.upload
+);
+
+router.get(
+  '/:id/attachments/:attachmentId/download',
+  requireRole('customer', 'agent', 'admin'),
+  validateParams(attachmentIdParamSchema),
+  attachmentController.download
+);
+
+router.delete(
+  '/:id/attachments/:attachmentId',
+  requireRole('customer', 'agent', 'admin'),
+  validateParams(attachmentIdParamSchema),
+  attachmentController.remove
+);
+
+router.post(
+  '/:id/rating',
+  requireRole('customer', 'agent', 'admin'),
+  validateParams(ticketIdParamSchema),
+  validateBody(rateTicketSchema),
+  attachmentController.rateTicket
+);
+
+router.post(
+  '/:id/tags',
+  requireRole('agent', 'admin'),
+  validateParams(ticketIdParamSchema),
+  validateBody(ticketTagBodySchema),
+  addTagToTicket
+);
+
+router.delete(
+  '/:id/tags/:tagId',
+  requireRole('agent', 'admin'),
+  validateParams(ticketTagParamsSchema),
+  removeTagFromTicket
 );
 
 export { router as ticketRouter };

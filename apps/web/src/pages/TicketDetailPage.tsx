@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AppLayout } from '../components/AppLayout';
 import {
@@ -12,16 +12,28 @@ import {
 import {
   streamSuggestReply,
   categorizeTicket,
+  uploadTicketAttachment,
+  deleteTicketAttachment,
+  fetchAttachmentBlobUrl,
+  rateTicket,
+  fetchTags,
+  addTagToTicket,
+  removeTagFromTicket,
+  type TagItem,
   type AiCategorizeResult,
   type TicketComment,
   type TicketStatus,
 } from '../features/tickets/api/tickets.api';
+import { CANNED_RESPONSES } from '../features/tickets/data/canned-responses';
+import { SlaBadge } from '../features/tickets/components/SlaBadge';
+import { markTicketViewed } from '../lib/unread-replies';
 import {
   useComments,
   useCreateComment,
   useTicket,
   useUpdateTicket,
 } from '../features/tickets/hooks/useTickets';
+import { fetchAgents, type AgentOption } from '../features/users/api/users.api';
 import { ApiError } from '../lib/api-client';
 import { useAuth } from '../lib/auth';
 
@@ -42,8 +54,37 @@ export function TicketDetailPage() {
   const { id: idParam } = useParams<{ id: string }>();
   const ticketId = parseInt(idParam ?? '', 10);
 
-  const { user } = useAuth();
+  const { user, accessToken } = useAuth();
   const isAgentOrAdmin = user?.role === 'agent' || user?.role === 'admin';
+  const [agents, setAgents] = useState<AgentOption[]>([]);
+  const [availableTags, setAvailableTags] = useState<TagItem[]>([]);
+  const [tagBusy, setTagBusy] = useState(false);
+  const [attachmentBusy, setAttachmentBusy] = useState(false);
+  const [attachmentErr, setAttachmentErr] = useState<string | null>(null);
+  const [csatStars, setCsatStars] = useState<number>(5);
+  const [csatComment, setCsatComment] = useState('');
+  const [csatBusy, setCsatBusy] = useState(false);
+  const [csatSuccess, setCsatSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isAgentOrAdmin) return;
+    let active = true;
+    fetchAgents()
+      .then((list) => {
+        if (active && Array.isArray(list)) setAgents(list);
+      })
+      .catch(() => {
+        // Non-blocking: assignment dropdown still allows unassigning or assigning to self
+      });
+    fetchTags()
+      .then((list) => {
+        if (active && Array.isArray(list)) setAvailableTags(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAgentOrAdmin]);
 
   const {
     data: ticket,
@@ -52,6 +93,12 @@ export function TicketDetailPage() {
     error: ticketError,
     refetch: refetchTicket,
   } = useTicket(ticketId);
+
+  useEffect(() => {
+    if (user?.id && ticket?.id) {
+      markTicketViewed(user.id, ticket.id);
+    }
+  }, [user?.id, ticket?.id, ticket?.updatedAt]);
 
   const {
     data: commentsData,
@@ -295,16 +342,112 @@ export function TicketDetailPage() {
                 </span>
                 <StatusBadge status={ticket.status} />
                 <PriorityBadge priority={ticket.priority} />
+                <SlaBadge slaDueTime={ticket.slaDueTime} status={ticket.status} role={user?.role} />
                 {ticket.category ? (
                   <Badge variant="neutral" size="sm">
                     {ticket.category}
                   </Badge>
+                ) : null}
+                {ticket.ticketTags?.map((tt) => (
+                  <span
+                    key={tt.tagId}
+                    style={{
+                      borderColor: tt.tag.color ?? '#CBD5E1',
+                      color: tt.tag.color ?? '#334155',
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border bg-white px-2.5 py-0.5 text-xs font-semibold"
+                  >
+                    #{tt.tag.name}
+                    {isAgentOrAdmin ? (
+                      <button
+                        type="button"
+                        aria-label={`Remove tag ${tt.tag.name}`}
+                        disabled={tagBusy}
+                        onClick={async () => {
+                          setTagBusy(true);
+                          try {
+                            await removeTagFromTicket(ticket.id, tt.tagId);
+                            await refetchTicket();
+                          } finally {
+                            setTagBusy(false);
+                          }
+                        }}
+                        className="ml-0.5 text-slate-400 hover:text-rose-600"
+                      >
+                        &times;
+                      </button>
+                    ) : null}
+                  </span>
+                ))}
+                {isAgentOrAdmin && availableTags.length > 0 ? (
+                  <select
+                    aria-label="Add tag to ticket"
+                    value=""
+                    disabled={tagBusy}
+                    onChange={async (e) => {
+                      const tagId = Number(e.target.value);
+                      if (!tagId) return;
+                      setTagBusy(true);
+                      try {
+                        await addTagToTicket(ticket.id, tagId);
+                        await refetchTicket();
+                      } finally {
+                        setTagBusy(false);
+                      }
+                    }}
+                    className="rounded-full border border-dashed border-slate-300 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-600"
+                  >
+                    <option value="">+ Add tag</option>
+                    {availableTags
+                      .filter((t) => !ticket.ticketTags?.some((tt) => tt.tagId === t.id))
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          #{t.name}
+                        </option>
+                      ))}
+                  </select>
                 ) : null}
               </div>
               <h1 className="mt-2 text-xl font-bold tracking-tight text-slate-900">
                 {ticket.title}
               </h1>
             </div>
+
+            {!isAgentOrAdmin ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {ticket.status === 'resolved' || ticket.status === 'closed' ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    isLoading={updateTicketMutation.isPending}
+                    onClick={() =>
+                      updateTicketMutation.mutate({
+                        id: ticket.id,
+                        data: { status: 'open' },
+                      })
+                    }
+                  >
+                    Reopen Ticket
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    isLoading={updateTicketMutation.isPending}
+                    onClick={() =>
+                      updateTicketMutation.mutate({
+                        id: ticket.id,
+                        data: { status: 'resolved' },
+                      })
+                    }
+                  >
+                    Mark as Resolved
+                  </Button>
+                )}
+              </div>
+            ) : null}
 
             {/* Agent / Admin Status Transition Control */}
             {isAgentOrAdmin ? (
@@ -442,12 +585,54 @@ export function TicketDetailPage() {
             </div>
             <div>
               <p className="font-semibold text-slate-500">Assignee</p>
-              <p className="mt-0.5 font-medium text-slate-900">
-                {ticket.assignee ? ticket.assignee.name : 'Unassigned'}
-              </p>
-              {ticket.assignee?.email ? (
-                <p className="text-slate-400 truncate">{ticket.assignee.email}</p>
-              ) : null}
+              {isAgentOrAdmin ? (
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <select
+                    aria-label="Assign ticket to agent"
+                    value={ticket.assigneeId ?? ''}
+                    disabled={updateTicketMutation.isPending}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      updateTicketMutation.mutate({
+                        id: ticket.id,
+                        data: { assigneeId: val === '' ? null : Number(val) },
+                      });
+                    }}
+                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-900 focus:border-[#2563EB] focus:outline-none"
+                  >
+                    <option value="">Unassigned</option>
+                    {agents.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} ({a.role})
+                      </option>
+                    ))}
+                  </select>
+                  {user && ticket.assigneeId !== user.id ? (
+                    <button
+                      type="button"
+                      disabled={updateTicketMutation.isPending}
+                      onClick={() =>
+                        updateTicketMutation.mutate({
+                          id: ticket.id,
+                          data: { assigneeId: user.id },
+                        })
+                      }
+                      className="text-[11px] font-semibold text-[#2563EB] hover:underline disabled:opacity-50"
+                    >
+                      Assign to me
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                <>
+                  <p className="mt-0.5 font-medium text-slate-900">
+                    {ticket.assignee ? ticket.assignee.name : 'Unassigned'}
+                  </p>
+                  {ticket.assignee?.email ? (
+                    <p className="text-slate-400 truncate">{ticket.assignee.email}</p>
+                  ) : null}
+                </>
+              )}
             </div>
             <div>
               <p className="font-semibold text-slate-500">Created</p>
@@ -458,7 +643,175 @@ export function TicketDetailPage() {
               <p className="mt-0.5 text-slate-800">{formatDate(ticket.updatedAt)}</p>
             </div>
           </div>
+
+          {/* Attachments Section */}
+          <div className="mt-5 border-t border-slate-100 pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xs font-bold tracking-wider text-slate-500 uppercase">
+                Attachments ({ticket.attachments?.length ?? 0})
+              </h2>
+              <label className="cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                {attachmentBusy ? 'Uploading...' : '+ Upload File'}
+                <input
+                  type="file"
+                  className="hidden"
+                  disabled={attachmentBusy}
+                  accept="image/*,.txt,.csv,.json,.pdf"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    setAttachmentErr(null);
+                    setAttachmentBusy(true);
+                    try {
+                      await uploadTicketAttachment(ticket.id, file);
+                      await refetchTicket();
+                    } catch (err: any) {
+                      setAttachmentErr(err?.message || 'Failed to upload file.');
+                    } finally {
+                      setAttachmentBusy(false);
+                    }
+                  }}
+                />
+              </label>
+            </div>
+            {attachmentErr ? (
+              <p role="alert" className="mt-2 text-xs text-rose-600">
+                {attachmentErr}
+              </p>
+            ) : null}
+            {ticket.attachments && ticket.attachments.length > 0 ? (
+              <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                {ticket.attachments.map((att) => (
+                  <li
+                    key={att.id}
+                    className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-slate-800">
+                        {att.fileName}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {Math.max(1, Math.round(att.fileSize / 1024))} KB &bull;{' '}
+                        {att.uploader?.name ?? 'User'}
+                      </p>
+                    </div>
+                    <div className="ml-2 flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const url = await fetchAttachmentBlobUrl(
+                              ticket.id,
+                              att.id,
+                              accessToken
+                            );
+                            window.open(url, '_blank', 'noopener,noreferrer');
+                          } catch (err: any) {
+                            setAttachmentErr(err?.message || 'Unable to open file.');
+                          }
+                        }}
+                        className="font-semibold text-[#2563EB] hover:underline"
+                      >
+                        View
+                      </button>
+                      {(isAgentOrAdmin || att.uploaderId === user?.id) ? (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await deleteTicketAttachment(ticket.id, att.id);
+                              await refetchTicket();
+                            } catch (err: any) {
+                              setAttachmentErr(err?.message || 'Failed to delete.');
+                            }
+                          }}
+                          className="font-semibold text-rose-600 hover:underline"
+                        >
+                          Delete
+                        </button>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-xs text-slate-400">No files attached yet.</p>
+            )}
+          </div>
         </div>
+
+        {/* Customer Satisfaction Rating (CSAT) */}
+        {(ticket.status === 'resolved' || ticket.status === 'closed') ? (
+          <section className="rounded-xl border border-teal-200 bg-teal-50/40 p-5 shadow-xs">
+            <h2 className="text-sm font-bold text-[#172B4D]">
+              Support Experience Rating (CSAT)
+            </h2>
+            {ticket.csat ? (
+              <div className="mt-2 text-xs text-slate-700">
+                <p className="font-semibold text-teal-800">
+                  Rated {ticket.csat.rating} / 5 {'★'.repeat(ticket.csat.rating)}
+                </p>
+                {ticket.csat.comment ? (
+                  <p className="mt-1 italic text-slate-600">"{ticket.csat.comment}"</p>
+                ) : null}
+              </div>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setCsatBusy(true);
+                  try {
+                    await rateTicket(ticket.id, csatStars, csatComment);
+                    setCsatSuccess('Thank you for your feedback!');
+                    await refetchTicket();
+                  } finally {
+                    setCsatBusy(false);
+                  }
+                }}
+                className="mt-3 space-y-3"
+              >
+                <div className="flex items-center gap-1.5">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      aria-label={`Rate ${star} stars`}
+                      onClick={() => setCsatStars(star)}
+                      className={`text-xl leading-none transition ${
+                        star <= csatStars ? 'text-amber-400' : 'text-slate-300'
+                      }`}
+                    >
+                      ★
+                    </button>
+                  ))}
+                  <span className="ml-2 text-xs font-semibold text-slate-600">
+                    {csatStars} / 5
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Optional feedback about your support experience..."
+                  value={csatComment}
+                  onChange={(e) => setCsatComment(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800"
+                />
+                {csatSuccess ? (
+                  <p className="text-xs font-semibold text-teal-700">{csatSuccess}</p>
+                ) : null}
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  isLoading={csatBusy}
+                  loadingText="Submitting..."
+                >
+                  Submit Rating
+                </Button>
+              </form>
+            )}
+          </section>
+        ) : null}
 
         {/* Comment Thread Section */}
         <section aria-label="Comment thread" className="space-y-4">
@@ -566,16 +919,38 @@ export function TicketDetailPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-900">Add a Response</h3>
               {isAgentOrAdmin ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleSuggestReply}
-                  isLoading={isSuggestingReply}
-                  loadingText="Drafting..."
-                >
-                  ✨ Suggest Reply with AI
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Insert canned response"
+                    value=""
+                    onChange={(e) => {
+                      const chosen = CANNED_RESPONSES.find((c) => c.id === e.target.value);
+                      if (chosen) {
+                        setCommentBody((prev) =>
+                          prev.trim() ? `${prev.trim()}\n\n${chosen.body}` : chosen.body
+                        );
+                      }
+                    }}
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700"
+                  >
+                    <option value="">⚡ Insert Macro...</option>
+                    {CANNED_RESPONSES.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleSuggestReply}
+                    isLoading={isSuggestingReply}
+                    loadingText="Drafting..."
+                  >
+                    ✨ Suggest Reply with AI
+                  </Button>
+                </div>
               ) : null}
             </div>
 
@@ -700,6 +1075,35 @@ export function TicketDetailPage() {
             </div>
           </form>
         </section>
+
+        {/* Ticket Activity Timeline (AuditLog) for Agents & Admins */}
+        {isAgentOrAdmin && ticket.auditLogs && ticket.auditLogs.length > 0 ? (
+          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+            <h2 className="text-sm font-bold text-[#172B4D]">
+              Ticket Activity Timeline ({ticket.auditLogs.length})
+            </h2>
+            <ul className="mt-3 space-y-2.5 border-l-2 border-slate-200 pl-4">
+              {ticket.auditLogs.map((log) => (
+                <li key={log.id} className="text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-800">
+                      {log.actor?.name ?? 'System'}{' '}
+                      <span className="font-normal text-slate-600">
+                        {log.action.replace(/_/g, ' ')}
+                        {log.fieldChanged
+                          ? ` (${log.fieldChanged}: ${log.oldValue ?? '—'} → ${log.newValue ?? '—'})`
+                          : ''}
+                      </span>
+                    </span>
+                    <time className="text-[11px] text-slate-400">
+                      {formatDate(log.createdAt)}
+                    </time>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         {/* Close Ticket Confirmation Modal */}
         <Modal

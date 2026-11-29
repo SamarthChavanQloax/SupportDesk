@@ -7,6 +7,7 @@ import { Button, Input, PriorityBadge, Select, Textarea } from '../components/ui
 import { useCreateTicket } from '../features/tickets/hooks/useTickets';
 import {
   categorizeTicket,
+  uploadTicketAttachment,
   type AiCategorizeResult,
 } from '../features/tickets/api/tickets.api';
 import { useAuth } from '../lib/auth';
@@ -22,6 +23,8 @@ export function CreateTicketPage() {
   const isAgentOrAdmin = user?.role === 'agent' || user?.role === 'admin';
 
   const [serverError, setServerError] = useState<string | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [isUploadingFiles, setIsUploadingFiles] = useState(false);
   const [isCategorizing, setIsCategorizing] = useState(false);
   const [aiCategorizeResult, setAiCategorizeResult] = useState<AiCategorizeResult | null>(null);
   const [aiCategorizeNotice, setAiCategorizeNotice] = useState<string | null>(null);
@@ -92,6 +95,13 @@ export function CreateTicketPage() {
         priority: values.priority,
         category: values.category?.trim() ? values.category.trim() : undefined,
       });
+
+      if (selectedFiles.length > 0) {
+        setIsUploadingFiles(true);
+        await Promise.all(
+          selectedFiles.map((file) => uploadTicketAttachment(created.id, file))
+        );
+      }
 
       // Navigate to the newly created ticket detail
       navigate(`/tickets/${created.id}`);
@@ -272,6 +282,58 @@ export function CreateTicketPage() {
             {...register('description')}
           />
 
+          {/* File & Screenshot Attachments */}
+          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-4">
+            <label
+              htmlFor="ticket-attachments-input"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              Attachments (Screenshots or Error Logs)
+            </label>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              Optional. Up to 3 MB per file (PNG, JPEG, WEBP, GIF, TXT, CSV, JSON, PDF).
+            </p>
+            <input
+              id="ticket-attachments-input"
+              type="file"
+              multiple
+              accept="image/*,.txt,.csv,.json,.pdf"
+              onChange={(e) => {
+                const files = Array.from(e.target.files ?? []);
+                const valid = files.filter((f) => f.size <= 3 * 1024 * 1024);
+                if (valid.length < files.length) {
+                  setServerError('Some files exceeded the 3 MB limit and were skipped.');
+                }
+                setSelectedFiles((prev) => [...prev, ...valid]);
+                e.target.value = '';
+              }}
+              className="mt-2 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-[#2563EB]/10 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#2563EB] hover:file:bg-[#2563EB]/20"
+            />
+            {selectedFiles.length > 0 ? (
+              <ul className="mt-2 space-y-1">
+                {selectedFiles.map((file, idx) => (
+                  <li
+                    key={`${file.name}-${idx}`}
+                    className="flex items-center justify-between rounded-md bg-white px-2.5 py-1 text-xs text-slate-700 border border-slate-200"
+                  >
+                    <span className="truncate">
+                      {file.name} ({Math.max(1, Math.round(file.size / 1024))} KB)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedFiles((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="ml-2 font-semibold text-rose-600 hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+
           {/* Actions Bar */}
           <div className="flex flex-col-reverse items-center justify-end gap-3 pt-3 sm:flex-row">
             <Link
@@ -284,8 +346,8 @@ export function CreateTicketPage() {
               type="submit"
               variant="primary"
               size="md"
-              isLoading={isPending}
-              loadingText="Creating ticket..."
+              isLoading={isPending || isUploadingFiles}
+              loadingText={isUploadingFiles ? 'Uploading attachments...' : 'Creating ticket...'}
               className="w-full sm:w-auto"
             >
               Submit Ticket

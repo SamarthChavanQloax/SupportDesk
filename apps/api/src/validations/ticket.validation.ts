@@ -41,12 +41,44 @@ export const ticketQuerySchema = z.object({
     .transform((v) => parseInt(v, 10))
     .pipe(z.number().int().min(1, 'assigneeId must be at least 1'))
     .optional(),
+  tagId: z
+    .string()
+    .regex(/^\d+$/, 'tagId must be a positive integer')
+    .transform((v) => parseInt(v, 10))
+    .pipe(z.number().int().min(1, 'tagId must be at least 1'))
+    .optional(),
+  unassigned: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  overdue: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
   search: z.string().trim().max(100).optional(),
   sortBy: z.enum(sortableTicketFields).default('createdAt'),
   sortOrder: z.enum(['asc', 'desc']).default('desc'),
 });
 
 export type ParsedTicketQuery = z.infer<typeof ticketQuerySchema>;
+
+export const ticketTagBodySchema = z.object({
+  tagId: z.number().int().positive('tagId must be a positive integer'),
+});
+
+export const ticketTagParamsSchema = z.object({
+  id: z.coerce.number().int().positive(),
+  tagId: z.coerce.number().int().positive(),
+});
+
+export const bulkTicketActionSchema = z.object({
+  ticketIds: z.array(z.number().int().positive()).min(1).max(50),
+  action: z.enum(['assign', 'status']),
+  assigneeId: z.number().int().positive().nullable().optional(),
+  status: z
+    .enum(['open', 'in_progress', 'waiting_on_customer', 'resolved', 'closed'])
+    .optional(),
+});
 
 export const createTicketSchema = z.object({
   title: z

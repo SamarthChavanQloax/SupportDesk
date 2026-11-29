@@ -6,8 +6,10 @@ interface AppLayoutProps {
   children: ReactNode;
 }
 
-const NAV_ITEMS = [
+const BASE_NAV_ITEMS = [
+  { label: 'Dashboard', to: '/dashboard' },
   { label: 'Tickets', to: '/tickets' },
+  { label: 'Profile', to: '/profile' },
 ];
 
 /**
@@ -17,6 +19,16 @@ const NAV_ITEMS = [
 export function AppLayout({ children }: AppLayoutProps) {
   const { user, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const navItems =
+    user?.role === 'admin'
+      ? [
+          { label: 'Dashboard', to: '/dashboard' },
+          { label: 'Tickets', to: '/tickets' },
+          { label: 'Admin Console', to: '/admin' },
+          { label: 'Profile', to: '/profile' },
+        ]
+      : BASE_NAV_ITEMS;
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-[#172B4D] text-white">
@@ -44,7 +56,7 @@ export function AppLayout({ children }: AppLayoutProps) {
           Workspace
         </p>
         <nav aria-label="Primary navigation" className="mt-2 space-y-1">
-          {NAV_ITEMS.map((item) => (
+          {navItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}

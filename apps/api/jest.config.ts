@@ -22,6 +22,8 @@ const config: Config = {
   },
   verbose: true,
   clearMocks: true,
+  // DB integration suites share a single PostgreSQL test database and truncate/seed in beforeAll.
+  maxWorkers: 1,
 };
 
 export default config;

@@ -4,6 +4,9 @@ import { ProtectedRoute, PublicOnlyRoute } from './components/ProtectedRoute';
 import { ApiError } from './lib/api-client';
 import { AuthProvider } from './lib/auth';
 import { CreateTicketPage } from './pages/CreateTicketPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { AdminPage } from './pages/AdminPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { LoginPage } from './pages/LoginPage';
 import { TicketDetailPage } from './pages/TicketDetailPage';
 import { TicketsPage } from './pages/TicketsPage';
@@ -32,13 +35,16 @@ export function AppRoutes() {
       </Route>
 
       <Route element={<ProtectedRoute />}>
+        <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/tickets" element={<TicketsPage />} />
         <Route path="/tickets/new" element={<CreateTicketPage />} />
         <Route path="/tickets/:id" element={<TicketDetailPage />} />
+        <Route path="/admin" element={<AdminPage />} />
+        <Route path="/profile" element={<ProfilePage />} />
       </Route>
 
-      <Route path="/" element={<Navigate to="/tickets" replace />} />
-      <Route path="*" element={<Navigate to="/tickets" replace />} />
+      <Route path="/" element={<Navigate to="/dashboard" replace />} />
+      <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
   );
 }

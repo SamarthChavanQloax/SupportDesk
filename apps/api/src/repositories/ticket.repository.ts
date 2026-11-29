@@ -8,6 +8,9 @@ export interface TicketFilterOptions {
   priority?: TicketPriority;
   customerId?: number;
   assigneeId?: number;
+  tagId?: number;
+  unassigned?: boolean;
+  overdue?: boolean;
   search?: string;
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
@@ -64,6 +67,19 @@ export class TicketRepository {
 
     if (filters.assigneeId !== undefined) {
       where.assigneeId = filters.assigneeId;
+    } else if (filters.unassigned) {
+      where.assigneeId = null;
+    }
+
+    if (filters.tagId !== undefined) {
+      where.ticketTags = { some: { tagId: filters.tagId } };
+    }
+
+    if (filters.overdue) {
+      where.slaDueTime = { lt: new Date() };
+      where.status = {
+        in: ['open', 'in_progress', 'waiting_on_customer'],
+      };
     }
 
     if (filters.search && filters.search.trim()) {
@@ -156,15 +172,38 @@ export class TicketRepository {
               role: true,
             },
           },
+          comments: {
+            where: {
+              isInternal: false,
+              deletedAt: null,
+              author: { role: { in: ['agent', 'admin'] } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { createdAt: true },
+          },
+          ticketTags: {
+            include: {
+              tag: { select: { id: true, name: true, color: true } },
+            },
+          },
         },
       }),
       prisma.ticket.count({ where }),
     ]);
 
+    const enrichedTickets = tickets.map((t) => {
+      const { comments, ...rest } = t as Ticket & { comments?: { createdAt: Date }[] };
+      return {
+        ...rest,
+        lastAgentReplyAt: comments?.[0]?.createdAt ?? null,
+      };
+    });
+
     const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
 
     return {
-      tickets,
+      tickets: enrichedTickets,
       total,
       page,
       limit,
@@ -220,6 +259,42 @@ export class TicketRepository {
             },
           },
         },
+        attachments: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            ticketId: true,
+            commentId: true,
+            uploaderId: true,
+            fileName: true,
+            fileSize: true,
+            mimeType: true,
+            createdAt: true,
+            uploader: {
+              select: { id: true, name: true, role: true },
+            },
+          },
+        },
+        auditLogs: {
+          orderBy: { createdAt: 'desc' },
+          take: 25,
+          select: {
+            id: true,
+            action: true,
+            fieldChanged: true,
+            oldValue: true,
+            newValue: true,
+            createdAt: true,
+            actor: {
+              select: { id: true, name: true, role: true },
+            },
+          },
+        },
+        ticketTags: {
+          include: {
+            tag: { select: { id: true, name: true, color: true } },
+          },
+        },
       },
     });
   }
@@ -231,6 +306,20 @@ export class TicketRepository {
     return prisma.ticket.findUnique({
       where: { reference },
     });
+  }
+
+  async createAuditLogs(
+    logs: Array<{
+      ticketId: number;
+      actorId?: number;
+      action: string;
+      fieldChanged: string;
+      oldValue: string | null;
+      newValue: string | null;
+    }>
+  ): Promise<void> {
+    if (logs.length === 0) return;
+    await prisma.auditLog.createMany({ data: logs });
   }
 
   /**
