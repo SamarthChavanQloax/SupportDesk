@@ -3,7 +3,7 @@ import path from 'path';
 import { app } from './src/app';
 import { env } from './src/config/env';
 
-const collectionPath = path.resolve(__dirname, '../../postman/SupportDesk_Day9_API_Testing.postman_collection.json');
+const collectionPath = path.resolve(__dirname, '../../postman', process.argv[2] || 'SupportDesk_Day19_API_Testing.postman_collection.json');
 const environmentPath = path.resolve(__dirname, '../../postman/SupportDesk_Local.postman_environment.json');
 
 const server = app.listen(env.PORT, () => {
