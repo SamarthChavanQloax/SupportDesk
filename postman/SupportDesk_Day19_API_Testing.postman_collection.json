@@ -5,6 +5,22 @@
     "description": "Comprehensive Postman collection for SupportDesk APIs organized into Authentication, Users, Tickets, and Comments with positive and negative test cases (30+ test cases).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('Response time is under 1000ms', () => {",
+          "  pm.expect(pm.response.responseTime).to.be.below(1000);",
+          "});",
+          "pm.test('Response is valid JSON', () => {",
+          "  pm.response.to.be.json;",
+          "});"
+        ]
+      }
+    }
+  ],
   "item": [
     {
       "name": "Authentication",
@@ -48,7 +64,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"QA Test Customer\",\n  \"email\": \"{{registeredEmail}}\",\n  \"password\": \"Password123!\"\n}"
+              "raw": "{\n  \"name\": \"QA Test Customer\",\n  \"email\": \"{{registeredEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}"
             },
             "url": "{{baseUrl}}/auth/register"
           }
@@ -79,7 +95,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Duplicate User\",\n  \"email\": \"{{registeredEmail}}\",\n  \"password\": \"Password123!\"\n}"
+              "raw": "{\n  \"name\": \"Duplicate User\",\n  \"email\": \"{{registeredEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}"
             },
             "url": "{{baseUrl}}/auth/register"
           }
@@ -144,7 +160,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"alice.customer@example.com\",\n  \"password\": \"Password123!\"\n}"
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}"
             },
             "url": "{{baseUrl}}/auth/login"
           }
@@ -175,7 +191,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"alice.customer@example.com\",\n  \"password\": \"WrongPassword999!\"\n}"
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{wrongPassword}}\"\n}"
             },
             "url": "{{baseUrl}}/auth/login"
           }
@@ -207,7 +223,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"dave.agent@example.com\",\n  \"password\": \"Password123!\"\n}"
+              "raw": "{\n  \"email\": \"{{agentEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}"
             },
             "url": "{{baseUrl}}/auth/login"
           }
@@ -240,7 +256,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"admin@supportdesk.internal\",\n  \"password\": \"Password123!\"\n}"
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}"
             },
             "url": "{{baseUrl}}/auth/login"
           }
@@ -456,7 +472,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"QA Created Agent\",\n  \"email\": \"{{adminCreatedEmail}}\",\n  \"password\": \"Password123!\",\n  \"role\": \"agent\"\n}"
+              "raw": "{\n  \"name\": \"QA Created Agent\",\n  \"email\": \"{{adminCreatedEmail}}\",\n  \"password\": \"{{testPassword}}\",\n  \"role\": \"agent\"\n}"
             },
             "url": "{{baseUrl}}/users"
           }
@@ -1046,6 +1062,58 @@
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{agentToken}}" }],
             "url": "{{baseUrl}}/tickets/{{ticketId}}/comments"
+          }
+        },
+        {
+          "name": "TC-33: Cleanup - Soft-Delete Chained Ticket as Agent (Positive - 200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 OK', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "pm.test('Chained ticket soft-deleted cleanly', () => {",
+                  "  pm.expect(json.error).to.be.null;",
+                  "  pm.expect(json.data).to.be.an('object');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{agentToken}}" }],
+            "url": "{{baseUrl}}/tickets/{{ticketId}}"
+          }
+        },
+        {
+          "name": "TC-34: Verify Soft-Deleted Chained Ticket Returns 404 (Negative - 404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 404 Not Found', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "pm.test('Deleted ticket is no longer accessible', () => {",
+                  "  pm.expect(json.data).to.be.null;",
+                  "  pm.expect(json.error.code).to.eql('NOT_FOUND');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/tickets/{{ticketId}}"
           }
         }
       ]
