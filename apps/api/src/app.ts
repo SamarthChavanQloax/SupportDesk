@@ -37,8 +37,8 @@ export function createApp(): Application {
   );
 
   // 3. Core body parsing middlewares
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
+  app.use(express.json({ limit: '6mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '6mb' }));
 
   // 4. Safe request logging middleware
   app.use(requestLogger);

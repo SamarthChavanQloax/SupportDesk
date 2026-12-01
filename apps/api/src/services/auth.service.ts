@@ -2,8 +2,13 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { userRepository, Role, User } from '../repositories/user.repository';
-import { ConflictError, UnauthorizedError } from '../errors/app.error';
-import { RegisterDTO, LoginDTO } from '../validations/auth.validation';
+import { ConflictError, NotFoundError, UnauthorizedError } from '../errors/app.error';
+import {
+  RegisterDTO,
+  LoginDTO,
+  UpdateProfileDTO,
+  ChangePasswordDTO,
+} from '../validations/auth.validation';
 
 export interface AuthUserResponse {
   id: number;
@@ -104,6 +109,46 @@ export class AuthService {
     } catch {
       throw new UnauthorizedError('Invalid or expired authentication token');
     }
+  }
+
+  /**
+   * Get authenticated user profile
+   */
+  async getProfile(userId: number): Promise<AuthUserResponse> {
+    const user = await userRepository.findById(userId);
+    if (!user) {
+      throw new NotFoundError('User not found');
+    }
+    return this.toSafeUser(user);
+  }
+
+  /**
+   * Update authenticated user's display name
+   */
+  async updateProfile(userId: number, dto: UpdateProfileDTO): Promise<AuthUserResponse> {
+    const user = await userRepository.findById(userId);
+    if (!user) {
+      throw new NotFoundError('User not found');
+    }
+    const updated = await userRepository.update(userId, { name: dto.name.trim() });
+    return this.toSafeUser(updated);
+  }
+
+  /**
+   * Change authenticated user's password after verifying current password
+   */
+  async changePassword(userId: number, dto: ChangePasswordDTO): Promise<{ message: string }> {
+    const user = await userRepository.findById(userId);
+    if (!user || !user.passwordHash) {
+      throw new UnauthorizedError('Unable to verify user credentials');
+    }
+    const isMatch = await bcrypt.compare(dto.currentPassword, user.passwordHash);
+    if (!isMatch) {
+      throw new UnauthorizedError('Current password is incorrect');
+    }
+    const passwordHash = await bcrypt.hash(dto.newPassword, this.saltRounds);
+    await userRepository.update(userId, { passwordHash });
+    return { message: 'Password updated successfully' };
   }
 
   /**

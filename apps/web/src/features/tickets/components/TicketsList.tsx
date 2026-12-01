@@ -1,7 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import type { Ticket, TicketPriority, TicketQueryParams, TicketStatus } from '../api/tickets.api';
+import {
+  bulkUpdateTickets,
+  fetchTags,
+  type TagItem,
+  type Ticket,
+  type TicketPriority,
+  type TicketQueryParams,
+  type TicketStatus,
+} from '../api/tickets.api';
 import { useTickets } from '../hooks/useTickets';
+import { SlaBadge } from './SlaBadge';
+import { useOptionalAuth } from '../../../lib/auth';
+import { hasUnreadAgentReply } from '../../../lib/unread-replies';
 import {
   Button,
   PriorityBadge,
@@ -31,6 +42,26 @@ function formatDate(isoDate: string): string {
 
 export function TicketsList({ queryParams, onParamsChange }: TicketsListProps) {
   const navigate = useNavigate();
+  const auth = useOptionalAuth();
+  const currentUser = auth?.user ?? null;
+  const isAgentOrAdmin = currentUser?.role === 'agent' || currentUser?.role === 'admin';
+
+  const [tags, setTags] = useState<TagItem[]>([]);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    let active = true;
+    fetchTags()
+      .then((list) => {
+        if (active && Array.isArray(list)) setTags(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [currentUser]);
   const [searchInput, setSearchInput] = useState(queryParams.search ?? '');
 
   useEffect(() => {
@@ -79,11 +110,142 @@ export function TicketsList({ queryParams, onParamsChange }: TicketsListProps) {
   };
 
   const hasActiveFilters = Boolean(
-    queryParams.status || queryParams.priority || queryParams.search,
+    queryParams.status ||
+      queryParams.priority ||
+      queryParams.search ||
+      queryParams.tagId ||
+      queryParams.assigneeId ||
+      queryParams.unassigned ||
+      queryParams.overdue,
   );
+
+  const activeQuickTab = queryParams.overdue
+    ? 'overdue'
+    : queryParams.unassigned
+      ? 'unassigned'
+      : currentUser && queryParams.assigneeId === currentUser.id
+        ? 'mine'
+        : 'all';
+
+  const toggleSelected = (id: number) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const runBulk = async (
+    payload: Parameters<typeof bulkUpdateTickets>[0]
+  ) => {
+    if (selectedIds.length === 0) return;
+    setBulkBusy(true);
+    try {
+      await bulkUpdateTickets(payload);
+      setSelectedIds([]);
+      await refetch();
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
+      {/* Quick-Filter Tabs for Agents & Admins */}
+      {isAgentOrAdmin ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { id: 'all', label: 'All Tickets' },
+            { id: 'mine', label: 'Assigned to Me' },
+            { id: 'unassigned', label: 'Unassigned' },
+            { id: 'overdue', label: 'Overdue SLA' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() =>
+                onParamsChange((prev) => ({
+                  ...prev,
+                  page: 1,
+                  assigneeId: tab.id === 'mine' && currentUser ? currentUser.id : undefined,
+                  unassigned: tab.id === 'unassigned' ? true : undefined,
+                  overdue: tab.id === 'overdue' ? true : undefined,
+                }))
+              }
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                activeQuickTab === tab.id
+                  ? 'bg-[#172B4D] text-white shadow-xs'
+                  : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {/* Bulk Action Bar */}
+      {isAgentOrAdmin && selectedIds.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs">
+          <span className="font-bold text-blue-900">
+            {selectedIds.length} ticket(s) selected
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {currentUser ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={bulkBusy}
+                onClick={() =>
+                  runBulk({
+                    ticketIds: selectedIds,
+                    action: 'assign',
+                    assigneeId: currentUser.id,
+                  })
+                }
+              >
+                Assign to me
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={bulkBusy}
+              onClick={() =>
+                runBulk({
+                  ticketIds: selectedIds,
+                  action: 'status',
+                  status: 'resolved',
+                })
+              }
+            >
+              Mark Resolved
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={bulkBusy}
+              onClick={() =>
+                runBulk({
+                  ticketIds: selectedIds,
+                  action: 'status',
+                  status: 'closed',
+                })
+              }
+            >
+              Close Selected
+            </Button>
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              className="ml-1 font-semibold text-slate-500 hover:text-slate-800"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      ) : null}
       {/* Top action header: Filters bar + New Ticket button */}
       <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <form
@@ -130,6 +292,29 @@ export function TicketsList({ queryParams, onParamsChange }: TicketsListProps) {
             <option value="P3">P3 - Medium</option>
             <option value="P4">P4 - Low</option>
           </select>
+
+          {/* Tag filter */}
+          {tags.length > 0 ? (
+            <select
+              value={queryParams.tagId ?? ''}
+              onChange={(e) =>
+                onParamsChange((prev) => ({
+                  ...prev,
+                  tagId: e.target.value ? Number(e.target.value) : undefined,
+                  page: 1,
+                }))
+              }
+              aria-label="Filter by tag"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 focus:outline-none"
+            >
+              <option value="">All Tags</option>
+              {tags.map((tag) => (
+                <option key={tag.id} value={tag.id}>
+                  #{tag.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
 
           <Button type="submit" variant="secondary" size="sm">
             Search
@@ -266,7 +451,15 @@ export function TicketsList({ queryParams, onParamsChange }: TicketsListProps) {
                   </p>
                 ) : null}
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
-                  <StatusBadge status={ticket.status} size="sm" />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <StatusBadge status={ticket.status} size="sm" />
+                    <SlaBadge slaDueTime={ticket.slaDueTime} status={ticket.status} role={currentUser?.role} />
+                    {currentUser?.role === 'customer' && hasUnreadAgentReply(currentUser.id, ticket) ? (
+                      <span className="inline-flex items-center rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                        New Reply
+                      </span>
+                    ) : null}
+                  </div>
                   <span>Updated {formatDate(ticket.updatedAt)}</span>
                 </div>
               </article>
@@ -278,6 +471,23 @@ export function TicketsList({ queryParams, onParamsChange }: TicketsListProps) {
             <Table>
               <TableHeader>
                 <TableRow>
+                  {isAgentOrAdmin ? (
+                    <TableHead className="w-8">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all tickets"
+                        checked={
+                          tickets.length > 0 &&
+                          tickets.every((t) => selectedIds.includes(t.id))
+                        }
+                        onChange={(e) =>
+                          setSelectedIds(
+                            e.target.checked ? tickets.map((t) => t.id) : []
+                          )
+                        }
+                      />
+                    </TableHead>
+                  ) : null}
                   <TableHead>Reference</TableHead>
                   <TableHead>Subject</TableHead>
                   <TableHead>Status</TableHead>
@@ -293,6 +503,16 @@ export function TicketsList({ queryParams, onParamsChange }: TicketsListProps) {
                     isInteractive
                     onClick={() => navigate(`/tickets/${ticket.id}`)}
                   >
+                    {isAgentOrAdmin ? (
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${ticket.reference}`}
+                          checked={selectedIds.includes(ticket.id)}
+                          onChange={() => toggleSelected(ticket.id)}
+                        />
+                      </TableCell>
+                    ) : null}
                     <TableCell className="whitespace-nowrap font-mono text-xs font-semibold text-teal-700">
                       <Link
                         to={`/tickets/${ticket.id}`}
@@ -303,10 +523,29 @@ export function TicketsList({ queryParams, onParamsChange }: TicketsListProps) {
                       </Link>
                     </TableCell>
                     <TableCell className="max-w-xs">
-                      <p className="truncate font-medium text-slate-900">{ticket.title}</p>
-                      {ticket.category ? (
-                        <p className="mt-0.5 text-xs text-slate-500">{ticket.category}</p>
-                      ) : null}
+                      <div className="flex items-center gap-2">
+                        <p className="truncate font-medium text-slate-900">{ticket.title}</p>
+                        {currentUser?.role === 'customer' && hasUnreadAgentReply(currentUser.id, ticket) ? (
+                          <span className="shrink-0 rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                            New Reply
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        {ticket.category ? (
+                          <span className="text-xs text-slate-500">{ticket.category}</span>
+                        ) : null}
+                        <SlaBadge slaDueTime={ticket.slaDueTime} status={ticket.status} role={currentUser?.role} />
+                        {ticket.ticketTags?.map((tt) => (
+                          <span
+                            key={tt.tagId}
+                            style={{ borderColor: tt.tag.color ?? '#CBD5E1', color: tt.tag.color ?? '#334155' }}
+                            className="rounded-full border bg-white px-2 py-0.5 text-[10px] font-semibold"
+                          >
+                            #{tt.tag.name}
+                          </span>
+                        ))}
+                      </div>
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       <StatusBadge status={ticket.status} size="sm" />

@@ -1,10 +1,14 @@
 import newman from 'newman';
+import fs from 'fs';
 import path from 'path';
 import { app } from './src/app';
 import { env } from './src/config/env';
 
-const collectionPath = path.resolve(__dirname, '../../postman/SupportDesk_Day9_API_Testing.postman_collection.json');
+const collectionPath = path.resolve(__dirname, '../../postman', process.argv[2] || 'SupportDesk_Day19_API_Testing.postman_collection.json');
 const environmentPath = path.resolve(__dirname, '../../postman/SupportDesk_Local.postman_environment.json');
+const reportDir = path.resolve(__dirname, '../../docs/qa/reports');
+const htmlReportPath = path.join(reportDir, 'day20-newman-report.html');
+fs.mkdirSync(reportDir, { recursive: true });
 
 const server = app.listen(env.PORT, () => {
   console.log(`\n===============================================================`);
@@ -16,7 +20,18 @@ const server = app.listen(env.PORT, () => {
     {
       collection: require(collectionPath),
       environment: require(environmentPath),
-      reporters: ['cli'],
+      envVar: [
+        { key: 'testPassword', value: process.env.POSTMAN_TEST_PASSWORD || 'Password123!' },
+      ],
+      reporters: ['cli', 'htmlextra'],
+      reporter: {
+        htmlextra: {
+          export: htmlReportPath,
+          title: 'SupportDesk Day 20 Automated API Test Report',
+          skipHeaders: ['authorization'],
+          skipSensitiveData: true,
+        },
+      },
       bail: false,
       color: 'off',
     },

@@ -34,6 +34,32 @@ export class UserRepository {
       },
     });
   }
+
+  async update(
+    id: number,
+    data: Partial<Pick<User, 'name' | 'role' | 'isActive' | 'passwordHash'>>
+  ): Promise<User> {
+    return prisma.user.update({
+      where: { id },
+      data,
+    });
+  }
+
+  async findAgents(): Promise<Pick<User, 'id' | 'name' | 'email' | 'role'>[]> {
+    return prisma.user.findMany({
+      where: {
+        isActive: true,
+        role: { in: [Role.agent, Role.admin] },
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+      },
+      orderBy: { name: 'asc' },
+    });
+  }
 }
 
 export const userRepository = new UserRepository();

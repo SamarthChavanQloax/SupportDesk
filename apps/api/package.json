@@ -50,6 +50,7 @@
     "@types/swagger-ui-express": "^4.1.8",
     "jest": "^30.5.2",
     "newman": "^6.2.3",
+    "newman-reporter-htmlextra": "^1.23.1",
     "prisma": "^5.22.0",
     "supertest": "^7.3.2",
     "ts-jest": "^29.4.15",

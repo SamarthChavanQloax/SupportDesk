@@ -74,3 +74,42 @@ export async function deleteTicket(req: Request, res: Response, next: NextFuncti
     next(error);
   }
 }
+
+export async function listTags(_req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const tags = await ticketService.listTags();
+    res.status(200).json(successResponse(tags));
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function addTagToTicket(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const ticketId = parseIdParam(req.params.id);
+    const tag = await ticketService.addTagToTicket(ticketId, req.body.tagId, req.user);
+    res.status(200).json(successResponse(tag));
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function removeTagFromTicket(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const ticketId = parseIdParam(req.params.id);
+    const tagId = parseIdParam(req.params.tagId);
+    const result = await ticketService.removeTagFromTicket(ticketId, tagId, req.user);
+    res.status(200).json(successResponse(result));
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function bulkUpdateTickets(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const result = await ticketService.bulkUpdateTickets(req.body, req.user);
+    res.status(200).json(successResponse(result));
+  } catch (error) {
+    next(error);
+  }
+}

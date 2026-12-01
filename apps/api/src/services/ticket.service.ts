@@ -1,4 +1,6 @@
 import { ticketRepository, TicketFilterOptions, CreateTicketData, UpdateTicketData, Ticket } from '../repositories/ticket.repository';
+import { prisma } from '../repositories/prisma.client';
+import { getSlaPolicy } from '../config/sla-policy';
 import { NotFoundError, BadRequestError, ForbiddenError, UnauthorizedError } from '../errors/app.error';
 import { filterCommentsForRole, Role } from '../utils/comment-visibility.util';
 
@@ -68,18 +70,39 @@ export class TicketService {
       throw new NotFoundError(`Ticket with ID ${id}`);
     }
 
-    type TicketWithComments = Ticket & { comments?: { isInternal: boolean }[] };
-    const ticketWithComments = ticket as TicketWithComments;
-    if (Array.isArray(ticketWithComments.comments)) {
+    type TicketWithExtras = Ticket & {
+      comments?: { isInternal: boolean }[];
+      auditLogs?: Array<{
+        id: number;
+        action: string;
+        fieldChanged: string | null;
+        oldValue: string | null;
+        newValue: string | null;
+        createdAt: Date;
+      }>;
+    };
+    const ticketWithExtras = ticket as TicketWithExtras;
+    const hasAuditLogs = Array.isArray(ticketWithExtras.auditLogs);
+    const csatLog = ticketWithExtras.auditLogs?.find((a) => a.action === 'csat_rated');
+    const csat = csatLog
+      ? {
+          rating: Number(csatLog.newValue) || 5,
+          comment: csatLog.oldValue,
+          ratedAt: csatLog.createdAt,
+        }
+      : null;
+
+    if (Array.isArray(ticketWithExtras.comments)) {
       const role: Role =
         currentUser.role === 'agent' || currentUser.role === 'admin' ? currentUser.role : 'customer';
       return {
-        ...ticketWithComments,
-        comments: filterCommentsForRole(ticketWithComments.comments, role),
+        ...ticketWithExtras,
+        comments: filterCommentsForRole(ticketWithExtras.comments, role),
+        ...(hasAuditLogs ? { csat } : {}),
       };
     }
 
-    return ticket;
+    return hasAuditLogs ? { ...ticketWithExtras, csat } : ticket;
   }
 
   /**
@@ -130,13 +153,20 @@ export class TicketService {
       }
     }
 
+    const priority = dto.priority ?? 'P3';
+    const slaHoursByPriority = getSlaPolicy();
+    const slaDueTime = new Date(
+      Date.now() + slaHoursByPriority[priority] * 60 * 60 * 1000
+    );
+
     const createData: CreateTicketData = {
       reference,
       title: dto.title.trim(),
       description: dto.description.trim(),
       status: dto.status ?? 'open',
-      priority: dto.priority ?? 'P3',
+      priority,
       category: dto.category?.trim() || null,
+      slaDueTime,
       customerId,
       assigneeId: dto.assigneeId || null,
     };
@@ -155,9 +185,24 @@ export class TicketService {
       throw new NotFoundError(`Ticket with ID ${id}`);
     }
 
-    // 2. Customers cannot reassign tickets to agents
-    if (currentUser?.role === 'customer' && dto.assigneeId !== undefined) {
-      throw new ForbiddenError('Customers cannot assign or reassign tickets');
+    // 2. Customers cannot reassign tickets or set internal agent-only statuses
+    if (currentUser?.role === 'customer') {
+      if (dto.assigneeId !== undefined) {
+        throw new ForbiddenError('Customers cannot assign or reassign tickets');
+      }
+      if (dto.status !== undefined) {
+        const allowedCustomerTarget =
+          dto.status === 'resolved' ||
+          dto.status === 'closed' ||
+          (dto.status === 'open' &&
+            (existingTicket.status === 'resolved' ||
+              existingTicket.status === 'closed'));
+        if (!allowedCustomerTarget) {
+          throw new ForbiddenError(
+            'Customers can only mark a ticket as resolved/closed or reopen a resolved/closed ticket.'
+          );
+        }
+      }
     }
 
     // 3. Verify assignee exists if assigned
@@ -195,7 +240,164 @@ export class TicketService {
       }
     }
 
-    return ticketRepository.update(id, updateData);
+    const updated = await ticketRepository.update(id, updateData);
+
+    // Record AuditLog entries for status, priority, or assignee changes (non-blocking)
+    try {
+      const logs: Array<{
+        ticketId: number;
+        actorId?: number;
+        action: string;
+        fieldChanged: string;
+        oldValue: string | null;
+        newValue: string | null;
+      }> = [];
+      if (dto.status !== undefined && dto.status !== existingTicket.status) {
+        logs.push({
+          ticketId: id,
+          actorId: currentUser?.id,
+          action: 'status_changed',
+          fieldChanged: 'status',
+          oldValue: existingTicket.status,
+          newValue: dto.status,
+        });
+      }
+      if (dto.priority !== undefined && dto.priority !== existingTicket.priority) {
+        logs.push({
+          ticketId: id,
+          actorId: currentUser?.id,
+          action: 'priority_changed',
+          fieldChanged: 'priority',
+          oldValue: existingTicket.priority,
+          newValue: dto.priority,
+        });
+      }
+      if (dto.assigneeId !== undefined && dto.assigneeId !== existingTicket.assigneeId) {
+        logs.push({
+          ticketId: id,
+          actorId: currentUser?.id,
+          action: 'assigned',
+          fieldChanged: 'assigneeId',
+          oldValue: existingTicket.assigneeId ? String(existingTicket.assigneeId) : 'Unassigned',
+          newValue: dto.assigneeId ? String(dto.assigneeId) : 'Unassigned',
+        });
+      }
+      if (logs.length > 0) {
+        await ticketRepository.createAuditLogs?.(logs);
+      }
+    } catch {
+      // Audit logging failure must not break primary ticket updates
+    }
+
+    return updated;
+  }
+
+  async listTags() {
+    return prisma.tag.findMany({ orderBy: { name: 'asc' } });
+  }
+
+  async addTagToTicket(ticketId: number, tagId: number, currentUser?: UserContext) {
+    const ticket = await ticketRepository.findById(ticketId, false);
+    if (!ticket) {
+      throw new NotFoundError(`Ticket with ID ${ticketId}`);
+    }
+    const tag = await prisma.tag.findUnique({ where: { id: tagId } });
+    if (!tag) {
+      throw new NotFoundError(`Tag with ID ${tagId}`);
+    }
+
+    await prisma.ticketTag.upsert({
+      where: { ticketId_tagId: { ticketId, tagId } },
+      update: {},
+      create: { ticketId, tagId },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        ticketId,
+        actorId: currentUser?.id,
+        action: 'tag_added',
+        fieldChanged: 'tag',
+        newValue: tag.name,
+      },
+    });
+
+    return tag;
+  }
+
+  async removeTagFromTicket(ticketId: number, tagId: number, currentUser?: UserContext) {
+    const ticket = await ticketRepository.findById(ticketId, false);
+    if (!ticket) {
+      throw new NotFoundError(`Ticket with ID ${ticketId}`);
+    }
+    const tag = await prisma.tag.findUnique({ where: { id: tagId } });
+    await prisma.ticketTag.deleteMany({ where: { ticketId, tagId } });
+
+    if (tag) {
+      await prisma.auditLog.create({
+        data: {
+          ticketId,
+          actorId: currentUser?.id,
+          action: 'tag_removed',
+          fieldChanged: 'tag',
+          oldValue: tag.name,
+        },
+      });
+    }
+
+    return { removed: true, ticketId, tagId };
+  }
+
+  async bulkUpdateTickets(
+    dto: {
+      ticketIds: number[];
+      action: 'assign' | 'status';
+      assigneeId?: number | null;
+      status?: 'open' | 'in_progress' | 'waiting_on_customer' | 'resolved' | 'closed';
+    },
+    currentUser?: UserContext
+  ) {
+    if (dto.action === 'assign' && dto.assigneeId) {
+      const exists = await ticketRepository.userExists(dto.assigneeId);
+      if (!exists) {
+        throw new BadRequestError(`Assignee with ID ${dto.assigneeId} does not exist`);
+      }
+    }
+    if (dto.action === 'status' && !dto.status) {
+      throw new BadRequestError('Status is required for bulk status update');
+    }
+
+    const now = new Date();
+    const data: UpdateTicketData =
+      dto.action === 'assign'
+        ? { assigneeId: dto.assigneeId ?? null }
+        : {
+            status: dto.status,
+            ...(dto.status === 'resolved' ? { resolvedAt: now } : {}),
+            ...(dto.status === 'closed' ? { closedAt: now, resolvedAt: now } : {}),
+          };
+
+    const result = await prisma.ticket.updateMany({
+      where: { id: { in: dto.ticketIds }, deletedAt: null },
+      data,
+    });
+
+    if (dto.ticketIds.length > 0) {
+      await prisma.auditLog.createMany({
+        data: dto.ticketIds.map((ticketId) => ({
+          ticketId,
+          actorId: currentUser?.id,
+          action: dto.action === 'assign' ? 'bulk_assigned' : 'bulk_status_changed',
+          fieldChanged: dto.action === 'assign' ? 'assigneeId' : 'status',
+          newValue:
+            dto.action === 'assign'
+              ? String(dto.assigneeId ?? 'Unassigned')
+              : String(dto.status),
+        })),
+      });
+    }
+
+    return { updatedCount: result.count };
   }
 
   /**

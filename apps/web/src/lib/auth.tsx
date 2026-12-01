@@ -32,6 +32,7 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   login: (credentials: LoginCredentials) => Promise<AuthUser>;
   logout: () => void;
+  updateSessionUser?: (user: AuthUser) => void;
 }
 
 const STORAGE_KEY = 'supportdesk_auth_session';
@@ -99,6 +100,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return response.data.user;
   }, []);
 
+  const updateSessionUser = useCallback((nextUser: AuthUser) => {
+    setSession((prev) => {
+      if (!prev) return prev;
+      const nextSession: StoredSession = { ...prev, user: nextUser };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSession));
+      return nextSession;
+    });
+  }, []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user: session?.user ?? null,
@@ -106,8 +116,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isAuthenticated: Boolean(session?.accessToken && session?.user),
       login,
       logout,
+      updateSessionUser,
     }),
-    [session, login, logout]
+    [session, login, logout, updateSessionUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -119,5 +130,9 @@ export function useAuth(): AuthContextValue {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   return ctx;
+}
+
+export function useOptionalAuth(): AuthContextValue | null {
+  return useContext(AuthContext) ?? null;
 }
 
