@@ -71,3 +71,4 @@ jobs:
 
       - name: Type-check and production build
         run: npm run build
+

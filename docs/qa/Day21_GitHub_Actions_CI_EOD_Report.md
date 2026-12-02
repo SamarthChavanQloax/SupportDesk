@@ -65,3 +65,4 @@
    When **Require status checks to pass before merging** is enabled in GitHub Branch Protection rules for `main`, GitHub disables the **Merge** button until every required job (`api-ci`, `web-ci`) finishes with exit code `0`.
 8. **How do you inspect and troubleshoot a failed GitHub Actions run?**  
    Open the **Actions** tab (or click **Details** on the failed PR check), select the failed job and red-marked step, read the exact error output/exit code, reproduce the failing command locally in the matching `working-directory`, fix it, and push a new commit to re-trigger CI.
+
