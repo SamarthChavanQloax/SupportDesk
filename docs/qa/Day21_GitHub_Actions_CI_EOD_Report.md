@@ -37,7 +37,7 @@
 - **Production build:** Pass (`apps/api` `tsc` compiled cleanly; `apps/web` `vite build` transformed 214 modules and built `dist/` in 2.81s).
 - **GitHub Actions run URL:** Pending PR creation on GitHub (`https://github.com/SamarthChavanQloax/SupportDesk/actions`).
 - **Branch protection / required checks:** Not yet configured on `main` (requires repository Settings -> Branches -> Branch protection rule on GitHub).
-- **Bugs identified:** None in build/type-check; noted that `prisma validate` requires `DATABASE_URL` in CI because `.env` is gitignored (handled safely via a non-secret localhost placeholder).
+- **Bugs identified:** Cross-package dependency coupling caught by CI: `apps/web/src/features/tickets/schema/ticket-schema.ts` imports `apps/api/src/validations/ticket.validation.ts` directly, so `web-ci` failed on first GitHub Actions run (`TS2307: Cannot find module 'zod'`) when `apps/api/node_modules` was not installed in the `web-ci` runner. Fixed by installing `apps/api` dependencies from `apps/api/package-lock.json` in `web-ci` before building `apps/web`.
 - **Challenges / blockers:** `gh` CLI is not installed locally, so PR creation, Actions run inspection, and branch protection checks must be viewed in the GitHub web UI.
 - **Pending tasks:** Open the Pull Request from `ci/day21-github-actions` -> `main` on GitHub, verify the GitHub Actions `SupportDesk CI` run passes, record the Actions run URL + branch protection status above, and merge.
 - **GitHub branch / PR:** `https://github.com/SamarthChavanQloax/SupportDesk.git` — branch: `ci/day21-github-actions` (PR pending creation).
