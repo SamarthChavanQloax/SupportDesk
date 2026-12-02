@@ -1,0 +1,80 @@
+name: SupportDesk CI
+
+on:
+  push:
+    branches:
+      - main
+      - samarth
+  pull_request:
+    branches:
+      - main
+      - samarth
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api-ci:
+    name: API Type-Check, Prisma & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: apps/api/package-lock.json
+
+      - name: Install dependencies from lockfile
+        run: npm ci
+
+      - name: Validate Prisma schema
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/supportdesk
+        run: npm run prisma:validate
+
+      - name: Generate Prisma Client
+        run: npm run prisma:generate
+
+      - name: Type-check and build API
+        run: npm run build
+
+  web-ci:
+    name: Web Type-Check & Production Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            apps/api/package-lock.json
+            apps/web/package-lock.json
+
+      - name: Install shared API dependencies (needed for shared Zod schemas)
+        working-directory: apps/api
+        run: npm ci
+
+      - name: Install dependencies from lockfile
+        run: npm ci
+
+      - name: Type-check and production build
+        run: npm run build
+
