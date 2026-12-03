@@ -24,8 +24,8 @@
 - **Evidence / logs:** `docker compose ps` showed all 3 services `(healthy)`, `GET /health` returned `200`, `GET http://localhost:8080/` returned `200`, and Docker Desktop screenshot saved at `docs/qa/screenshots/day22-docker-desktop-compose.png`.
 - **Bugs identified:** Initial `supportdesk-api` startup failed with `PrismaClientInitializationError: could not locate the Query Engine for runtime "linux-musl-openssl-3.0.x"` because `builder` lacked `openssl`; fixed by adding `apk add --no-cache openssl` in `apps/api/Dockerfile` `builder` and `binaryTargets = ["native", "linux-musl-openssl-3.0.x"]` in `apps/api/prisma/schema.prisma`.
 - **Challenges / blockers:** Docker Desktop daemon needed to be started before building/running containers; `apps/web` importing `apps/api/src/validations/ticket.validation.ts` required using repo root (`.`) as `web`'s Docker build context.
-- **Pending tasks:** Commit and push Day 22 changes to `feat/day22-docker-containerization` and open a Pull Request on GitHub.
-- **GitHub branch / PR:** `https://github.com/SamarthChavanQloax/SupportDesk.git` — branch `feat/day22-docker-containerization` (pending commit/push/PR).
+- **Pending tasks:** Merge PR `#35` into `main` after final checks pass.
+- **GitHub branch / PR:** `https://github.com/SamarthChavanQloax/SupportDesk.git` — branch `feat/day22-docker-containerization`, PR `#35`: `https://github.com/SamarthChavanQloax/SupportDesk/pull/35`.
 
 ---
 
