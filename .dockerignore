@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+**/coverage
+.git
+.github
+docs
+postman
+**/*.md
+**/.env
+**/.env.*
+!apps/api/.env.test.example
+!apps/web/.env.example
+apps/api/uploads
+*.docx
+*.py
+
