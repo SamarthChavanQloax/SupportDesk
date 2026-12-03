@@ -41,7 +41,7 @@
 - **Branch protection / required checks:** Not yet configured on `main` (requires repository Settings -> Branches -> Branch protection rule on GitHub).
 - **Bugs identified:** Cross-package dependency coupling caught by CI: `apps/web/src/features/tickets/schema/ticket-schema.ts` imports `apps/api/src/validations/ticket.validation.ts` directly, so `web-ci` failed on first GitHub Actions run (`TS2307: Cannot find module 'zod'`) when `apps/api/node_modules` was not installed in the `web-ci` runner. Fixed by installing `apps/api` dependencies from `apps/api/package-lock.json` in `web-ci` before building `apps/web`.
 - **Challenges / blockers:** `gh` CLI is not installed locally; verified Actions runs and PR status via GitHub UI and REST API.
-- **Pending tasks:** Optionally enable **Branch protection -> Require status checks (`api-ci`, `web-ci`)** on `main` in GitHub repository settings.
+- **Pending tasks:** Optionally enable **Branch protection -> Require status checks (`API Type-Check, Prisma & Build`, `Web Type-Check & Production Build`)** on `main` in GitHub repository settings.
 - **GitHub branch / PR:** `https://github.com/SamarthChavanQloax/SupportDesk.git` — branch: `ci/day21-github-actions`, PR `#33`: `https://github.com/SamarthChavanQloax/SupportDesk/pull/33`.
 
 ---
