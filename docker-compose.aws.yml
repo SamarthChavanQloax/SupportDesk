@@ -1,0 +1,60 @@
+﻿services:
+  migrate:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    image: supportdesk-api:aws
+    command: ["npx", "prisma", "migrate", "deploy"]
+    restart: "no"
+    env_file:
+      - .env.aws
+    environment:
+      NODE_ENV: production
+    networks:
+      - supportdesk
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    image: supportdesk-api:aws
+    restart: unless-stopped
+    env_file:
+      - .env.aws
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    expose:
+      - "3000"
+    volumes:
+      - supportdesk_uploads:/app/uploads
+      - supportdesk_data:/app/data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - supportdesk
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile.aws
+      args:
+        VITE_API_BASE_URL: /api
+    image: supportdesk-web:aws
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - supportdesk
+
+networks:
+  supportdesk:
+    driver: bridge
+
+volumes:
+  supportdesk_uploads:
+  supportdesk_data:
