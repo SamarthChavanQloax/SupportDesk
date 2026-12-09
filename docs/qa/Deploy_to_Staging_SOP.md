@@ -55,12 +55,17 @@ If a deployment introduces a regression or fails post-deploy smoke tests:
 ```bash
 git checkout main
 git pull origin main
+# For a normal single-parent commit:
 git revert <bad-commit-sha> --no-edit
+# For a two-parent PR merge commit into main:
+git revert -m 1 <merge-commit-sha> --no-edit
 git push origin main
 ```
 GitHub Actions CD will automatically redeploy the reverted code and re-run Newman smoke tests.
 
 ### Option B: Direct Emergency Rollback on EC2
+> **Concurrency Note:** Direct EC2 rollback does not update `main` or coordinate with GitHub Actions `deploy-staging`. Hold merges/manual CD runs until `main` is reverted via Option A, otherwise the next CD run will redeploy the bad commit.
+
 1. SSH into EC2:
    ```bash
    cd ~/deployments/SupportDesk
@@ -68,8 +73,13 @@ GitHub Actions CD will automatically redeploy the reverted code and re-run Newma
    ```
 2. Check out the last known-good commit SHA:
    ```bash
-   git checkout <previous-good-sha>
+   git checkout --detach <previous-good-sha>
+   ```
+   > **Nginx BOM Caution (`c26f83c` or earlier):** `apps/web/Dockerfile.aws` copies `apps/web/nginx.aws.conf` into Nginx. Revisions at or before `c26f83c` contain a UTF-8 BOM in `apps/web/nginx.aws.conf` that causes Nginx to fail on startup (`unknown directive "server"`). If rebuilding `c26f83c` or earlier, strip the BOM first (or restore the previously verified `supportdesk-web:aws` image without rebuilding):
+   ```bash
+   python3 -c "p='apps/web/nginx.aws.conf'; s=open(p,'rb').read().lstrip(b'\xef\xbb\xbf').replace(b'\r\n',b'\n'); open(p,'wb').write(s)"
    sudo docker compose -f docker-compose.aws.yml --env-file .env.aws up -d --build --wait
    curl -fsS http://127.0.0.1/health
    ```
 3. **Database Migration Caution:** Forward Prisma migrations (`npx prisma migrate deploy`) are **not** automatically reversed by rolling back an app container image. Always take an **AWS RDS snapshot** before deploying destructive schema changes, and restore from snapshot only if a schema migration itself broke compatibility.
+

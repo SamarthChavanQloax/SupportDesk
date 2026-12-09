@@ -42,16 +42,18 @@ jobs:
           printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
 
-      - name: Deploy updated main branch on EC2
+      - name: Deploy verified commit on EC2
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
+          GITHUB_SHA: ${{ github.sha }}
         run: |
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new "${EC2_USER}@${EC2_HOST}" bash -s <<'EOF'
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new "${EC2_USER}@${EC2_HOST}" bash -s -- "${GITHUB_SHA}" <<'EOF'
           set -euo pipefail
+          TARGET_SHA="$1"
           cd ~/deployments/SupportDesk
-          git fetch origin main
-          git checkout -B main origin/main
+          git fetch origin "$TARGET_SHA"
+          git checkout --detach "$TARGET_SHA"
           sudo docker compose -f docker-compose.aws.yml --env-file .env.aws up -d --build --wait
           sudo docker compose -f docker-compose.aws.yml ps -a
           curl -fsS http://127.0.0.1/health
@@ -81,25 +83,44 @@ jobs:
         working-directory: apps/api
         run: npm ci
 
-      - name: Verify live staging /health endpoint
+      - name: Configure SSH key for smoke-test tunnel
         env:
-          EC2_HOST: ${{ secrets.EC2_HOST }}
-        run: curl -fsS "http://${EC2_HOST}/health"
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
 
-      - name: Run automated Postman smoke tests via Newman
+      - name: Run automated Postman smoke tests over encrypted SSH tunnel
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
           STAGING_TEST_PASSWORD: ${{ secrets.STAGING_TEST_PASSWORD }}
         run: |
+          ssh -i ~/.ssh/deploy_key \
+            -o StrictHostKeyChecking=accept-new \
+            -o ExitOnForwardFailure=yes \
+            -M -S /tmp/cd-tunnel.sock \
+            -fN -L 18080:127.0.0.1:80 \
+            "${EC2_USER}@${EC2_HOST}"
+          trap 'ssh -S /tmp/cd-tunnel.sock -O exit "${EC2_USER}@${EC2_HOST}" >/dev/null 2>&1 || true' EXIT
+
+          curl -fsS http://127.0.0.1:18080/health
+
           npx --prefix apps/api newman run postman/SupportDesk_Day19_API_Testing.postman_collection.json \
             -e postman/SupportDesk_Staging.postman_environment.json \
-            --env-var "baseUrl=http://${EC2_HOST}/api" \
+            --env-var "baseUrl=http://127.0.0.1:18080/api" \
             --env-var "testPassword=${STAGING_TEST_PASSWORD}" \
             -r cli,htmlextra \
             --reporter-htmlextra-export staging-smoke-report.html \
             --reporter-htmlextra-skipHeaders authorization \
             --reporter-htmlextra-skipSensitiveData \
             --color off
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
 
       - name: Upload staging HTML smoke report
         if: always()
@@ -108,3 +129,4 @@ jobs:
           name: staging-smoke-report
           path: staging-smoke-report.html
           retention-days: 14
+
