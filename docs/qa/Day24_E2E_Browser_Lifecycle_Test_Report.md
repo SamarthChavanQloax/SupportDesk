@@ -1,8 +1,8 @@
 # SupportDesk E2E Browser Lifecycle Test Report
 
-**Environment:** AWS Staging (`http://16.4.44.231`)  
+**Environment:** AWS Staging (`<STAGING_URL>`)  
 **Date:** 9 December 2026  
-**Ticket Tested:** `TCK-2026-0056` (`http://16.4.44.231/tickets/56`)  
+**Ticket Tested:** `TCK-2026-0056` (`/tickets/56`)  
 **Overall Result:** **PASS (End-to-End Lifecycle Complete)** — 2 UI/session bugs & 1 minor role-label glitch identified for fix.
 
 ---
@@ -11,11 +11,11 @@
 
 | ID | Role | Scenario | Expected Outcome | Actual Result | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **TC-E2E-01** | Customer (`alice.customer@example.com`) | Sign in & view ticket list | Redirect to `/tickets`, list loads without errors | `POST /api/auth/login` -> `200`; `/tickets` loaded (`18 tickets`), zero console/network errors | **PASS** |
-| **TC-E2E-02** | Customer (`alice.customer@example.com`) | Raise new ticket (`E2E Browser Lifecycle Test - Login Timeout`, `P2 - High`) | `POST /api/tickets` -> `201`, ticket created with `Open` status | Created `TCK-2026-0056` (ID `56`), Status `Open`, Priority `P2 - High`, SLA `Expected response in ~4h` | **PASS** |
-| **TC-E2E-03** | Agent (`dave.agent@example.com`) | Assign ticket, move to `In Progress`, post Internal Note + Public Reply, mark `Resolved` | Ticket assigned, internal note saved, public reply visible to customer, status -> `Resolved` | Assigned (`Dave Wilson`), `In Progress`, Internal Note (`201`, hit UI stale-thread bug until re-open), Public Reply (`201`, updated `Activity & Comments (2)`), `Resolved` (`SLA Met`) | **PASS (with UI bug)** |
-| **TC-E2E-04** | Admin (`admin@supportdesk.internal`) | Review dashboard KPIs, verify Internal Note + Public Reply, close ticket (`Closed`) | Dashboard stats load; Admin sees both comments; ticket closes cleanly | `/dashboard` loaded (`52` total, `28` active, `35%` resolution rate); both comments visible; `Close Ticket` modal -> `PATCH /api/tickets/56` `200`, Status `Closed` | **PASS** |
-| **TC-E2E-05** | Customer (`alice.customer@example.com`) | Verify resolution message & internal note privacy | Status `Closed`, Dave's public reply visible, Dave's internal note hidden | Status `Closed`, `SLA Met`, `Activity & Comments (1)` shows Dave's public reply; internal note is **not** visible | **PASS** |
+| **TC-E2E-01** | Customer (seeded test account) | Sign in & view ticket list | Redirect to `/tickets`, list loads without errors | `POST /api/auth/login` -> `200`; `/tickets` loaded (`18 tickets`), zero console/network errors | **PASS** |
+| **TC-E2E-02** | Customer (seeded test account) | Raise new ticket (`E2E Browser Lifecycle Test - Login Timeout`, `P2 - High`) | `POST /api/tickets` -> `201`, ticket created with `Open` status | Created `TCK-2026-0056` (ID `56`), Status `Open`, Priority `P2 - High`, SLA `Expected response in ~4h` | **PASS** |
+| **TC-E2E-03** | Agent (seeded test account) | Assign ticket, move to `In Progress`, post Internal Note + Public Reply, mark `Resolved` | Ticket assigned, internal note saved, public reply visible to customer, status -> `Resolved` | Assigned (`Dave Wilson`), `In Progress`, Internal Note (`201`, hit UI stale-thread bug until re-open), Public Reply (`201`, updated `Activity & Comments (2)`), `Resolved` (`SLA Met`) | **PASS (with UI bug)** |
+| **TC-E2E-04** | Admin (seeded test account) | Review dashboard KPIs, verify Internal Note + Public Reply, close ticket (`Closed`) | Dashboard stats load; Admin sees both comments; ticket closes cleanly | `/dashboard` loaded (`52` total, `28` active, `35%` resolution rate); both comments visible; `Close Ticket` modal -> `PATCH /api/tickets/56` `200`, Status `Closed` | **PASS** |
+| **TC-E2E-05** | Customer (seeded test account) | Verify resolution message & internal note privacy | Status `Closed`, Dave's public reply visible, Dave's internal note hidden | Status `Closed`, `SLA Met`, `Activity & Comments (1)` shows Dave's public reply; internal note is **not** visible | **PASS** |
 
 ---
 
