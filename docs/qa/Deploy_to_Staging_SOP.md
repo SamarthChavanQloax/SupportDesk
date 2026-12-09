@@ -61,10 +61,10 @@ git revert <bad-commit-sha> --no-edit
 git revert -m 1 <merge-commit-sha> --no-edit
 git push origin main
 ```
-GitHub Actions CD will automatically redeploy the reverted code and re-run Newman smoke tests.
+GitHub Actions CD automatically redeploys the reverted code and re-runs Newman smoke tests **when `.github/workflows/cd.yml` remains present on `main`**. If the revert itself removes `.github/workflows/cd.yml`, pushing to `main` will not trigger an automatic redeploy — run **Option B** manually on EC2 to restore staging.
 
 ### Option B: Direct Emergency Rollback on EC2
-> **Concurrency Note:** Direct EC2 rollback does not update `main` or coordinate with GitHub Actions `deploy-staging`. Hold merges/manual CD runs until `main` is reverted via Option A, otherwise the next CD run will redeploy the bad commit.
+> **Concurrency Note:** Direct EC2 rollback does not update `main` or coordinate with GitHub Actions `deploy-staging`. First **cancel or wait for any in-progress `SupportDesk CD (Staging)` runs** in GitHub Actions so an active run cannot overwrite your rollback with its recorded SHA, and hold new merges or manual CD runs until `main` is reverted via Option A.
 
 1. SSH into EC2:
    ```bash
@@ -75,10 +75,11 @@ GitHub Actions CD will automatically redeploy the reverted code and re-run Newma
    ```bash
    git checkout --detach <previous-good-sha>
    ```
-   > **Nginx BOM Caution (`c26f83c` or earlier):** `apps/web/Dockerfile.aws` copies `apps/web/nginx.aws.conf` into Nginx. Revisions at or before `c26f83c` contain a UTF-8 BOM in `apps/web/nginx.aws.conf` that causes Nginx to fail on startup (`unknown directive "server"`). If rebuilding `c26f83c` or earlier, strip the BOM first (or restore the previously verified `supportdesk-web:aws` image without rebuilding):
+   > **Nginx BOM Caution (`c26f83c` or earlier):** `apps/web/Dockerfile.aws` copies `apps/web/nginx.aws.conf` into Nginx. Revisions at or before `c26f83c` contain a UTF-8 BOM in `apps/web/nginx.aws.conf` that causes Nginx to fail on startup (`unknown directive "server"`). If rebuilding `c26f83c` or earlier, strip the BOM before rebuilding and restore the tracked file afterward so future CD checkouts stay clean:
    ```bash
    python3 -c "p='apps/web/nginx.aws.conf'; s=open(p,'rb').read().lstrip(b'\xef\xbb\xbf').replace(b'\r\n',b'\n'); open(p,'wb').write(s)"
    sudo docker compose -f docker-compose.aws.yml --env-file .env.aws up -d --build --wait
+   git checkout -- apps/web/nginx.aws.conf
    curl -fsS http://127.0.0.1/health
    ```
 3. **Database Migration Caution:** Forward Prisma migrations (`npx prisma migrate deploy`) are **not** automatically reversed by rolling back an app container image. Always take an **AWS RDS snapshot** before deploying destructive schema changes, and restore from snapshot only if a schema migration itself broke compatibility.

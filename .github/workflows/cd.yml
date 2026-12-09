@@ -52,6 +52,7 @@ jobs:
           set -euo pipefail
           TARGET_SHA="$1"
           cd ~/deployments/SupportDesk
+          git checkout -- apps/web/nginx.aws.conf
           git fetch origin "$TARGET_SHA"
           git checkout --detach "$TARGET_SHA"
           sudo docker compose -f docker-compose.aws.yml --env-file .env.aws up -d --build --wait
