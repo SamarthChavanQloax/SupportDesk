@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiClient, configureApiAuth } from './api-client';
 
@@ -71,14 +71,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSession(null);
   }, [queryClient]);
 
-  useEffect(() => {
-    configureApiAuth(
-      () => session?.accessToken ?? null,
-      () => {
-        logout();
-      }
-    );
-  }, [session?.accessToken, logout]);
+  const sessionRef = useRef(session);
+  const logoutRef = useRef(logout);
+  sessionRef.current = session;
+  logoutRef.current = logout;
+
+  // Register synchronously so child mount effects/queries immediately have the token on hard reload
+  configureApiAuth(
+    () => sessionRef.current?.accessToken ?? null,
+    () => {
+      logoutRef.current();
+    }
+  );
 
   const login = useCallback(async (credentials: LoginCredentials): Promise<AuthUser> => {
     const response = await apiClient.post<LoginResponseData>(
@@ -96,6 +100,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSession));
+    sessionRef.current = nextSession;
     setSession(nextSession);
     return response.data.user;
   }, []);

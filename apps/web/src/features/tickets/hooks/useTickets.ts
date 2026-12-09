@@ -122,10 +122,30 @@ export function useCreateComment() {
       ticketId: number;
       data: CreateCommentPayload;
     }) => createComment(ticketId, data),
-    onSuccess: (_, { ticketId }) => {
+    onSuccess: async (createdComment, { ticketId }) => {
+      // Immediately append the created comment to cached detail & comments lists
+      queryClient.setQueryData<Ticket | undefined>(
+        ticketKeys.detail(ticketId),
+        (prev) => {
+          if (!prev) return prev;
+          const existing = prev.comments ?? [];
+          if (existing.some((c) => c.id === createdComment.id)) return prev;
+          return { ...prev, comments: [...existing, createdComment] };
+        },
+      );
+      queryClient.setQueryData<TicketComment[] | undefined>(
+        ticketKeys.comments(ticketId),
+        (prev) => {
+          if (!prev) return prev;
+          if (prev.some((c) => c.id === createdComment.id)) return prev;
+          return [...prev, createdComment];
+        },
+      );
       // Invalidate comment thread and ticket detail so comment counts/history refresh
-      void queryClient.invalidateQueries({ queryKey: ticketKeys.comments(ticketId) });
-      void queryClient.invalidateQueries({ queryKey: ticketKeys.detail(ticketId) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ticketKeys.comments(ticketId) }),
+        queryClient.invalidateQueries({ queryKey: ticketKeys.detail(ticketId) }),
+      ]);
     },
   });
 }

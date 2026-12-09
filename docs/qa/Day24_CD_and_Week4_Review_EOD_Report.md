@@ -14,11 +14,12 @@
   - **Permissions:** `contents: read` (least privilege), `concurrency: deploy-staging` (`cancel-in-progress: false`).
   - **Jobs:**
     1. `verify-docker-build`: Builds `apps/api/Dockerfile` and `apps/web/Dockerfile.aws` before touching EC2.
-    2. `deploy-aws-staging`: Connects via SSH using GitHub Secrets (`EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`), pulls `origin/main`, runs `docker compose -f docker-compose.aws.yml --env-file .env.aws up -d --build --wait`, and checks `/health`.
-    3. `post-deploy-smoke-tests`: Runs Newman (`SupportDesk_Day19_API_Testing.postman_collection.json` + `SupportDesk_Staging.postman_environment.json`) against `http://${{ secrets.EC2_HOST }}/api` using `${{ secrets.STAGING_TEST_PASSWORD }}` and uploads `staging-smoke-report.html` (`skipHeaders: authorization`, `skipSensitiveData`).
+    2. `deploy-aws-staging`: Connects via SSH using GitHub Secrets (`EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`), checks out the exact triggering `${{ github.sha }}`, runs `docker compose -f docker-compose.aws.yml --env-file .env.aws up -d --build --wait`, and checks `/health`.
+    3. `post-deploy-smoke-tests`: Opens an encrypted SSH local port-forward (`127.0.0.1:18080 -> EC2:80`), runs Newman (`SupportDesk_Day19_API_Testing.postman_collection.json` + `SupportDesk_Staging.postman_environment.json`) against `http://127.0.0.1:18080/api` using `${{ secrets.STAGING_TEST_PASSWORD }}`, and uploads `staging-smoke-report.html` (`skipHeaders: authorization`, `skipSensitiveData`).
 - **Pre-CD Fix Applied:** Stripped the UTF-8 BOM from `apps/web/nginx.aws.conf` in Git so automated `git pull` deployments on EC2 start Nginx cleanly without manual intervention.
 - **Deployment SOP & Rollback Docs:** `docs/qa/Deploy_to_Staging_SOP.md`
-- **Live CD Run Status:** Pending GitHub Secrets configuration (`EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`, `STAGING_TEST_PASSWORD`), starting RDS + EC2, and merging `cd/day24-continuous-deployment` into `main`.
+- **Live CD Run Status:** **PASSED** (`PR #36` merged to `main` at `7493dbf`, Run `#48257184165` — `Verify Docker Images`, `Deploy to AWS Staging (EC2)`, and `Post-Deployment Postman Smoke Tests` all succeeded).
+- **Live Browser E2E Lifecycle Test:** **PASSED** (`TCK-2026-0056` tested end-to-end across Customer -> Agent -> Admin -> Customer in `docs/qa/Day24_E2E_Browser_Lifecycle_Test_Report.md`); 3 bugs discovered (hard-reload 401 auth race, stale first-comment thread, missing comment author `role`) were fixed and verified locally.
 
 ---
 
@@ -37,4 +38,4 @@
 1. **HTTPS / TLS:** Blocked without a custom domain/DNS/TLS certificate in the sandbox; staging currently serves over HTTP.
 2. **Private S3 Attachments:** `apps/api/src/services/attachment.service.ts` currently stores attachments on local Docker volume `/app/uploads`; S3 + EC2 IAM role integration remains a future enhancement.
 3. **EC2 Dynamic IP:** Public IP changes when EC2 is stopped/started unless an Elastic IP is attached (requires updating `EC2_HOST` secret and `CORS_ORIGIN` in `.env.aws`).
-4. **Live CD Trigger:** Configure the 4 GitHub Secrets, start RDS + EC2, merge `cd/day24-continuous-deployment` -> `main`, and verify the automated CD run passes end-to-end.
+
