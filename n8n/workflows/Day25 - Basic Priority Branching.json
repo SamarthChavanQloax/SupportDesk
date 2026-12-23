@@ -1,0 +1,214 @@
+{
+  "name": "Day25 - Basic Priority Branching",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "046ccbf6-6f6c-462c-9c64-f4dd7d2f6094",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4e226da0-1470-4cfc-8de8-156124d10bc7",
+              "name": "ticketId",
+              "value": "TCK-2026-0101",
+              "type": "string"
+            },
+            {
+              "id": "a45b494e-97c9-44ef-a416-7f91911d22c8",
+              "name": "priority",
+              "value": "P3",
+              "type": "string"
+            },
+            {
+              "id": "cec564ea-14b5-475d-9f87-56386bce11ba",
+              "name": "title",
+              "value": "Database connection spike",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "3ed4142b-64df-4474-b725-a700ef3abda9",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "2d6f9e43-573f-483d-be44-9c3b3b1aa46e",
+              "leftValue": "={{ $json.priority }}",
+              "rightValue": "=P1",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        368,
+        192
+      ],
+      "id": "01221b50-b5f2-4093-ada9-b10dafb0db97",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e790ef50-8d1d-44e8-897d-4db837bd5686",
+              "name": "alertLevel",
+              "value": "URGENT",
+              "type": "string"
+            },
+            {
+              "id": "23af9fd2-06dd-467c-945e-67856aae6d7e",
+              "name": "route",
+              "value": "urgent-alert",
+              "type": "string"
+            },
+            {
+              "id": "c958b2b7-be60-45dc-82b1-6f161f71383e",
+              "name": "summary",
+              "value": "={{ $json.ticketId }} - {{ $json.title.toUpperCase() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        560,
+        96
+      ],
+      "id": "dcade9dc-752f-4587-b9cf-d75e68aa9948",
+      "name": "Urgent Output"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bccd2b55-37ff-4925-9173-c9056d1a2bed",
+              "name": "alertLevel",
+              "value": "STANDARD",
+              "type": "string"
+            },
+            {
+              "id": "26912ded-7b1a-4632-b532-32e348cfab45",
+              "name": "route",
+              "value": "standard-queue",
+              "type": "string"
+            },
+            {
+              "id": "ea382100-b139-467b-a886-478f42e47c41",
+              "name": "summary",
+              "value": "={{ $json.ticketId }} - {{ $json.title.toUpperCase() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        560,
+        288
+      ],
+      "id": "e1b591bf-bc54-4a49-8262-511ecc38b614",
+      "name": "Standard Output"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Urgent Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Standard Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "executionTimeout": -1,
+    "availableInMCP": false,
+    "redactCallerExecutions": true
+  },
+  "versionId": "c313c782-e550-47e6-91f0-2ddb75bc7c87",
+  "meta": {
+    "instanceId": "fed01a5ad4376786c12265c23f0d61d3b3af58abf42e2cc5891b37f91b751582"
+  },
+  "nodeGroups": [],
+  "id": "dYoUfDR5NESC8SQT",
+  "tags": []
+}

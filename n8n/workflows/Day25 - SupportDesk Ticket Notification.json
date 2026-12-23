@@ -1,0 +1,302 @@
+{
+  "name": "Day25 - SupportDesk Ticket Notification",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ticket-created",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "97a8ef68-0b9c-4403-9dd4-6d96482b556b",
+      "name": "Webhook",
+      "webhookId": "5f536aeb-ff66-44bf-81dd-fd81ff655951",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "RXxoQxjBo2edKwT9",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "2677c466-4e7f-4acf-b26f-5f6e64d21a25",
+              "leftValue": "={{ $json.body.ticketId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "0508bd36-0ac2-4ea9-b3e4-48c501e688f8",
+              "leftValue": "={{ $json.body.title }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "id": "dfdbdd1f-165f-43e5-b855-a8bcfdde02aa",
+              "leftValue": "={{ $json.body.priority }}",
+              "rightValue": "^P[1-4]$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        224,
+        0
+      ],
+      "id": "40aa8b22-653c-4ef6-93ca-d4a27e3d204e",
+      "name": "Validate Ticket"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"status\": \"error\",\n  \"message\": \"Invalid ticket event: ticketId, title, and priority (P1-P4) are required.\"\n}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        448,
+        96
+      ],
+      "id": "b2ffa4dc-49e4-4f8d-8de6-3ba514180f99",
+      "name": "Respond 400 Invalid"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "31c300b8-14ef-4e3f-b0ca-8fe7e78cdc92",
+              "leftValue": "={{ $json.body.priority }}",
+              "rightValue": "^P[12]$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        -96
+      ],
+      "id": "a871d4d1-ef9a-4b59-ad66-d13352b4a240",
+      "name": "Route Priority"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/mock-alert",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"channel\": \"standard-alerts\",\n  \"severity\": \"NORMAL\",\n  \"ticketId\": \"{{ $json.body.ticketId }}\",\n  \"priority\": \"{{ $json.body.priority }}\",\n  \"title\": \"{{ $json.body.title }}\",\n  \"message\": \"Standard [{{ $json.body.priority }}] Ticket {{ $json.body.ticketId }}: {{ $json.body.title }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        0
+      ],
+      "id": "59604c79-fcff-4372-8e27-cc2ab69f20ff",
+      "name": "Send Standard Alert",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/mock-alert",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"channel\": \"urgent-alerts\",\n  \"severity\": \"HIGH\",\n  \"ticketId\": \"{{ $json.body.ticketId }}\",\n  \"priority\": \"{{ $json.body.priority }}\",\n  \"title\": \"{{ $json.body.title }}\",\n  \"message\": \"URGENT [{{ $json.body.priority }}] Ticket {{ $json.body.ticketId }}: {{ $json.body.title }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        -192
+      ],
+      "id": "95e103fc-4d80-4b0d-8d73-97b734a6dfe0",
+      "name": "Send Urgent Alert",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"ok\",\n  \"ticketId\": \"{{ $('Webhook').item.json.body.ticketId }}\",\n  \"priority\": \"{{ $('Webhook').item.json.body.priority }}\",\n  \"routedTo\": \"{{ ['P1','P2'].includes($('Webhook').item.json.body.priority) ? 'urgent-alerts' : 'standard-alerts' }}\"\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        896,
+        -288
+      ],
+      "id": "6d976395-d66e-4288-a2d0-81d9a4ac20bd",
+      "name": "Respond 200 Alert Sent"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"error\",\n  \"message\": \"Downstream notification endpoint failed\",\n  \"ticketId\": \"{{ $('Webhook').item.json.body.ticketId }}\"\n}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        896,
+        -96
+      ],
+      "id": "eb45c185-0f37-4ed0-bb5c-2e699ba6d8dc",
+      "name": "Respond 502 Downstream Failed"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Ticket": {
+      "main": [
+        [
+          {
+            "node": "Route Priority",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 400 Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Priority": {
+      "main": [
+        [
+          {
+            "node": "Send Urgent Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Standard Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Urgent Alert": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 Alert Sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 502 Downstream Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Standard Alert": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 Alert Sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 502 Downstream Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "8996d847-b4d0-42b7-95ed-581197c5192b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "fed01a5ad4376786c12265c23f0d61d3b3af58abf42e2cc5891b37f91b751582"
+  },
+  "nodeGroups": [],
+  "id": "yRg0EqEmQSyefxC2",
+  "tags": []
+}

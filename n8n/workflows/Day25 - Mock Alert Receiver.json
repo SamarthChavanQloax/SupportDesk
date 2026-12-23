@@ -1,0 +1,35 @@
+{
+  "name": "Day25 - Mock Alert Receiver",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mock-alert",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "addae57e-309e-44d7-875d-535820aa6e25",
+      "name": "Webhook",
+      "webhookId": "1d13b16b-9031-445a-9ac5-f73aa4fda819"
+    }
+  ],
+  "pinData": {},
+  "connections": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "8234928e-7aeb-4a54-8172-5e77797dd6fd",
+  "meta": {
+    "instanceId": "fed01a5ad4376786c12265c23f0d61d3b3af58abf42e2cc5891b37f91b751582"
+  },
+  "nodeGroups": [],
+  "id": "HcPiwksv6fRNSRbX",
+  "tags": []
+}
