@@ -33,6 +33,11 @@ All exported `.json` files contain **zero** plaintext passwords, JWTs, or webhoo
 | [`Day25 - Mock Alert Receiver.json`](workflows/Day25%20-%20Mock%20Alert%20Receiver.json) | Local free mock notification endpoint (`POST /webhook/mock-alert`) | `Webhook` |
 | [`Day25 - SupportDesk Ticket Notification.json`](workflows/Day25%20-%20SupportDesk%20Ticket%20Notification.json) | Authenticated `ticket-created` webhook + payload validation + `P1/P2` vs `P3/P4` routing + urgent/standard alert delivery + error handling | `Webhook`, `Validate Ticket`, `Respond 400 Invalid`, `Route Priority`, `Send Urgent Alert`, `Send Standard Alert`, `Respond 200 Alert Sent`, `Respond 502 Downstream Failed` |
 
+### Workflow Screenshots
+- **Basic Priority Branching:** ![Basic Priority Branching](screenshots/basic-priority-branching.png)
+- **SupportDesk Webhook & API Integration:** ![Webhook & API Integration](screenshots/webhook-api-integration.png)
+- **SupportDesk Ticket Notification:** ![Ticket Notification](screenshots/ticket-notification.png)
+
 ---
 
 ## 3. Live vs. Simulated Integration Boundaries

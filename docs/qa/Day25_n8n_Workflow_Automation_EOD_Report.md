@@ -41,3 +41,17 @@
 
 - **GitHub PR link:** Pending push of `feat/day25-n8n-automation`
 - **Completion percentage:** 100% (local implementation, testing & docs complete; PR ready to push)
+
+---
+
+## Workflow Screenshots
+
+### 1. Basic Priority Branching (Task 2)
+![Day25 - Basic Priority Branching](../../n8n/screenshots/basic-priority-branching.png)
+
+### 2. SupportDesk Webhook & API Integration (Task 3)
+![Day25 - SupportDesk Webhook & API Integration](../../n8n/screenshots/webhook-api-integration.png)
+
+### 3. SupportDesk Ticket Notification (Task 4)
+![Day25 - SupportDesk Ticket Notification](../../n8n/screenshots/ticket-notification.png)
+
