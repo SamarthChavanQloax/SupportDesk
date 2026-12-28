@@ -1,0 +1,23 @@
+To: qa-lead@supportdesk.local
+Subject: SupportDesk Daily Digest — 2026-12-28 (IST)
+Timestamp: 2026-12-28T10:08:20.671Z
+---
+SupportDesk Daily Digest (2026-12-28 | Asia/Kolkata)
+
+Total Active Tickets: 57
+
+By Status:
+- Open: 18
+- In Progress: 16
+- Waiting on Customer: 6
+- Resolved: 10
+- Closed: 7
+
+By Priority:
+- P1: 10
+- P2: 24
+- P3: 15
+- P4: 8
+
+Oldest Open Ticket:
+TCK-2026-0001 (ID 1) — Cannot sign in to customer portal | Created: 2026-11-06T06:42:44.880Z | Age: 1251.3h (52.1 days)
