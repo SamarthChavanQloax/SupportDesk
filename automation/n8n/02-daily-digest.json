@@ -3,20 +3,11 @@
   "nodes": [
     {
       "parameters": {
-        "rule": {
-          "interval": [
-            {
-              "triggerAtHour": 9
-            }
-          ]
-        }
+        "rule": { "interval": [{ "triggerAtHour": 9 }] }
       },
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.4,
-      "position": [
-        -192,
-        -16
-      ],
+      "position": [-192, -16],
       "id": "acc006eb-6813-4a84-b1a3-455cbc4206ec",
       "name": "Schedule Trigger"
     },
@@ -26,26 +17,11 @@
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendQuery": true,
-        "queryParameters": {
-          "parameters": [
-            {
-              "name": "limit",
-              "value": "25"
-            },
-            {}
-          ]
-        },
+        "queryParameters": { "parameters": [{ "name": "limit", "value": "25" }, {}] },
         "options": {
           "pagination": {
             "pagination": {
-              "parameters": {
-                "parameters": [
-                  {
-                    "name": "page",
-                    "value": "={{ $pageCount + 1 }}"
-                  }
-                ]
-              },
+              "parameters": { "parameters": [{ "name": "page", "value": "={{ $pageCount + 1 }}" }] },
               "paginationCompleteWhen": "other",
               "completeExpression": "={{ $response.body.meta.page >= $response.body.meta.totalPages }}"
             }
@@ -54,30 +30,16 @@
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
-      "position": [
-        32,
-        -16
-      ],
+      "position": [32, -16],
       "id": "7c64308b-97aa-4c0f-9de7-d13fe652f6cf",
       "name": "Fetch SupportDesk Tickets",
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "0ItN9FAQETA74Xad",
-          "name": "Header Auth account 3"
-        }
-      }
+      "credentials": { "httpHeaderAuth": { "id": "0ItN9FAQETA74Xad", "name": "Header Auth account 3" } }
     },
     {
-      "parameters": {
-        "fieldToSplitOut": "data",
-        "options": {}
-      },
+      "parameters": { "fieldToSplitOut": "data", "options": {} },
       "type": "n8n-nodes-base.splitOut",
       "typeVersion": 1.1,
-      "position": [
-        256,
-        -16
-      ],
+      "position": [256, -16],
       "id": "7f69efc6-79c7-4681-93e0-dc00291dad45",
       "name": "Split Out",
       "alwaysOutputData": true
@@ -85,22 +47,13 @@
     {
       "parameters": {
         "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 4
-          },
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 },
           "conditions": [
             {
               "id": "b897111c-cfcf-4f8b-a8c6-6bff16ba1477",
               "leftValue": "={{ $json.id }}",
               "rightValue": "",
-              "operator": {
-                "type": "number",
-                "operation": "exists",
-                "singleValue": true
-              }
+              "operator": { "type": "number", "operation": "exists", "singleValue": true }
             }
           ],
           "combinator": "and"
@@ -109,39 +62,26 @@
       },
       "type": "n8n-nodes-base.filter",
       "typeVersion": 2.4,
-      "position": [
-        480,
-        -16
-      ],
+      "position": [480, -16],
       "id": "20d08b9e-8c19-4ac0-9360-a3cf9b73b2b6",
       "name": "Filter",
       "alwaysOutputData": true
     },
     {
-      "parameters": {
-        "aggregate": "aggregateAllItemData",
-        "destinationFieldName": "tickets",
-        "options": {}
-      },
+      "parameters": { "aggregate": "aggregateAllItemData", "destinationFieldName": "tickets", "options": {} },
       "type": "n8n-nodes-base.aggregate",
       "typeVersion": 1,
-      "position": [
-        704,
-        -16
-      ],
+      "position": [704, -16],
       "id": "38643f71-6030-4124-af57-1d67099495cf",
       "name": "Aggregate"
     },
     {
       "parameters": {
-        "jsCode": "// 1. Read aggregated tickets array safely (handles empty dataset -> [])\nconst rawList = $input.first()?.json?.tickets;\nconst tickets = Array.isArray(rawList)\n  ? rawList.filter((t) => t && t.id !== undefined && t.id !== null)\n  : [];\n\n// 2. Initialize deterministic KPI counters (all zeroes if empty)\nconst statusCounts = {\n  open: 0,\n  in_progress: 0,\n  waiting_on_customer: 0,\n  resolved: 0,\n  closed: 0,\n};\nconst priorityCounts = { P1: 0, P2: 0, P3: 0, P4: 0 };\n\n// 3. Track oldest ticket with status === 'open'\nlet oldestOpen = null;\nlet oldestTimeMs = Infinity;\nconst nowMs = Date.now();\n\n// 4. Loop over valid tickets and accumulate counts\nfor (const t of tickets) {\n  const st = typeof t.status === 'string' ? t.status.toLowerCase() : '';\n  if (Object.prototype.hasOwnProperty.call(statusCounts, st)) {\n    statusCounts[st] += 1;\n  }\n\n  const pr = typeof t.priority === 'string' ? t.priority.toUpperCase() : '';\n  if (Object.prototype.hasOwnProperty.call(priorityCounts, pr)) {\n    priorityCounts[pr] += 1;\n  }\n\n  if (st === 'open' && t.createdAt) {\n    const createdMs = Date.parse(t.createdAt);\n    if (!Number.isNaN(createdMs) && createdMs < oldestTimeMs) {\n      oldestTimeMs = createdMs;\n      oldestOpen = t;\n    }\n  }\n}\n\n// 5. Compute age & format date in Asia/Kolkata (UTC+05:30)\nconst istDate = new Intl.DateTimeFormat('en-CA', {\n  timeZone: 'Asia/Kolkata',\n  year: 'numeric',\n  month: '2-digit',\n  day: '2-digit',\n}).format(new Date(nowMs));\n\nlet oldestOpenTicket = null;\nif (oldestOpen) {\n  const ageHours = Math.max(0, Math.round(((nowMs - oldestTimeMs) / 3600000) * 10) / 10);\n  oldestOpenTicket = {\n    id: oldestOpen.id,\n    reference: oldestOpen.reference ?? `ID-${oldestOpen.id}`,\n    title: oldestOpen.title ?? '(untitled)',\n    createdAt: oldestOpen.createdAt,\n    ageHours,\n    ageDays: Math.round((ageHours / 24) * 10) / 10,\n  };\n}\n\n// 6. Build stable runId for retry deduplication & return 1 summary item\nconst execId = typeof $execution !== 'undefined' && $execution.id ? $execution.id : `manual-${nowMs}`;\nreturn [\n  {\n    json: {\n      runId: `run-${execId}`,\n      reportDate: istDate,\n      timezone: 'Asia/Kolkata',\n      generatedAt: new Date(nowMs).toISOString(),\n      totalTickets: tickets.length,\n      statusCounts,\n      priorityCounts,\n      oldestOpenTicket,\n    },\n  },\n];"
+        "jsCode": "const rawList = $input.first()?.json?.tickets;\nconst tickets = Array.isArray(rawList)\n  ? rawList.filter((t) => t && t.id !== undefined && t.id !== null)\n  : [];\nconst statusCounts = { open: 0, in_progress: 0, waiting_on_customer: 0, resolved: 0, closed: 0 };\nconst priorityCounts = { P1: 0, P2: 0, P3: 0, P4: 0 };\nlet oldestOpen = null;\nlet oldestTimeMs = Infinity;\nconst nowMs = Date.now();\nfor (const t of tickets) {\n  const st = typeof t.status === 'string' ? t.status.toLowerCase() : '';\n  if (Object.prototype.hasOwnProperty.call(statusCounts, st)) statusCounts[st] += 1;\n  const pr = typeof t.priority === 'string' ? t.priority.toUpperCase() : '';\n  if (Object.prototype.hasOwnProperty.call(priorityCounts, pr)) priorityCounts[pr] += 1;\n  if (st === 'open' && t.createdAt) {\n    const createdMs = Date.parse(t.createdAt);\n    if (!Number.isNaN(createdMs) && createdMs < oldestTimeMs) {\n      oldestTimeMs = createdMs;\n      oldestOpen = t;\n    }\n  }\n}\nconst istDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(nowMs));\nlet oldestOpenTicket = null;\nif (oldestOpen) {\n  const ageHours = Math.max(0, Math.round(((nowMs - oldestTimeMs) / 3600000) * 10) / 10);\n  oldestOpenTicket = { id: oldestOpen.id, reference: oldestOpen.reference ?? `ID-${oldestOpen.id}`, title: oldestOpen.title ?? '(untitled)', createdAt: oldestOpen.createdAt, ageHours, ageDays: Math.round((ageHours / 24) * 10) / 10 };\n}\nconst execId = typeof $execution !== 'undefined' && $execution.id ? $execution.id : `manual-${nowMs}`;\nreturn [{ json: { runId: `run-${execId}`, reportDate: istDate, timezone: 'Asia/Kolkata', generatedAt: new Date(nowMs).toISOString(), totalTickets: tickets.length, statusCounts, priorityCounts, oldestOpenTicket } }];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        928,
-        -16
-      ],
+      "position": [928, -16],
       "id": "f79da598-e8e5-4134-aefa-d58281ae3c38",
       "name": "Calculate KPIs"
     },
@@ -156,111 +96,57 @@
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
-      "position": [
-        1152,
-        -16
-      ],
+      "position": [1152, -16],
       "id": "6450e8af-17ae-45ac-9e4e-aa71ffac543b",
       "name": "Append CSV Report"
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "http://host.docker.internal:4001/mock-email",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={\n  \"to\": \"qa-lead@supportdesk.local\",\n  \"subject\": \"SupportDesk Daily Digest — {{ $('Calculate KPIs').item.json.reportDate }} (IST)\",\n  \"body\": \"SupportDesk Daily Digest ({{ $('Calculate KPIs').item.json.reportDate }} | {{ $('Calculate KPIs').item.json.timezone }})\\n\\nTotal Active Tickets: {{ $('Calculate KPIs').item.json.totalTickets }}\\n\\nBy Status:\\n- Open: {{ $('Calculate KPIs').item.json.statusCounts.open }}\\n- In Progress: {{ $('Calculate KPIs').item.json.statusCounts.in_progress }}\\n- Waiting on Customer: {{ $('Calculate KPIs').item.json.statusCounts.waiting_on_customer }}\\n- Resolved: {{ $('Calculate KPIs').item.json.statusCounts.resolved }}\\n- Closed: {{ $('Calculate KPIs').item.json.statusCounts.closed }}\\n\\nBy Priority:\\n- P1: {{ $('Calculate KPIs').item.json.priorityCounts.P1 }}\\n- P2: {{ $('Calculate KPIs').item.json.priorityCounts.P2 }}\\n- P3: {{ $('Calculate KPIs').item.json.priorityCounts.P3 }}\\n- P4: {{ $('Calculate KPIs').item.json.priorityCounts.P4 }}\\n\\nOldest Open Ticket:\\n{{ $('Calculate KPIs').item.json.oldestOpenTicket ? $('Calculate KPIs').item.json.oldestOpenTicket.reference + ' (ID ' + $('Calculate KPIs').item.json.oldestOpenTicket.id + ') — ' + $('Calculate KPIs').item.json.oldestOpenTicket.title + ' | Created: ' + $('Calculate KPIs').item.json.oldestOpenTicket.createdAt + ' | Age: ' + $('Calculate KPIs').item.json.oldestOpenTicket.ageHours + 'h (' + $('Calculate KPIs').item.json.oldestOpenTicket.ageDays + ' days)' : 'None (0 open tickets)' }}\"\n}",
+        "assignments": {
+          "assignments": [
+            { "id": "07994dc0-23c9-4aa2-8b8a-b796676587ac", "name": "channel", "value": "daily-digest", "type": "string" },
+            { "id": "d52249b5-67cc-4fe8-8a06-ed3534d5048d", "name": "recipient", "value": "qa-lead@supportdesk.local", "type": "string" },
+            {
+              "id": "2d0c126c-cf30-45e4-86ff-418892a9c511",
+              "name": "message",
+              "value": "=Daily Digest ({{ $('Calculate KPIs').item.json.reportDate }}): Total={{ $('Calculate KPIs').item.json.totalTickets }}, Open={{ $('Calculate KPIs').item.json.statusCounts.open }}, P1={{ $('Calculate KPIs').item.json.priorityCounts.P1 }}, P2={{ $('Calculate KPIs').item.json.priorityCounts.P2 }}",
+              "type": "string"
+            },
+            { "id": "cc6241d1-6ba6-4fc9-a899-cb13b58cf60d", "name": "idempotencyKey", "value": "={{ $('Calculate KPIs').item.json.runId }}", "type": "string" }
+          ]
+        },
         "options": {}
       },
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        1376,
-        -16
-      ],
-      "id": "a82a0970-6816-4daa-8f43-778fa2b64b51",
-      "name": "Send Mock Digest Email"
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [1376, -16],
+      "id": "a4d9c388-c042-47c7-9cc2-7b5388896792",
+      "name": "Format Digest Notify"
+    },
+    {
+      "parameters": {
+        "workflowId": { "__rl": true, "value": "VzPNiDTzFLNEmYcq", "mode": "list", "cachedResultUrl": "/workflow/VzPNiDTzFLNEmYcq", "cachedResultName": "[SD] Notify" },
+        "workflowInputs": { "mappingMode": "defineBelow", "value": {}, "matchingColumns": [], "schema": [], "attemptToConvertTypes": false, "convertFieldsToString": true },
+        "mode": "each",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [1600, -16],
+      "id": "c68cecf0-3398-4173-93f1-e92a08d92448",
+      "name": "Call '[SD] Notify'"
     }
   ],
   "pinData": {},
   "connections": {
-    "Schedule Trigger": {
-      "main": [
-        [
-          {
-            "node": "Fetch SupportDesk Tickets",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Fetch SupportDesk Tickets": {
-      "main": [
-        [
-          {
-            "node": "Split Out",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Split Out": {
-      "main": [
-        [
-          {
-            "node": "Filter",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Filter": {
-      "main": [
-        [
-          {
-            "node": "Aggregate",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Aggregate": {
-      "main": [
-        [
-          {
-            "node": "Calculate KPIs",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Calculate KPIs": {
-      "main": [
-        [
-          {
-            "node": "Append CSV Report",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Append CSV Report": {
-      "main": [
-        [
-          {
-            "node": "Send Mock Digest Email",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    }
+    "Schedule Trigger": { "main": [[{ "node": "Fetch SupportDesk Tickets", "type": "main", "index": 0 }]] },
+    "Fetch SupportDesk Tickets": { "main": [[{ "node": "Split Out", "type": "main", "index": 0 }]] },
+    "Split Out": { "main": [[{ "node": "Filter", "type": "main", "index": 0 }]] },
+    "Filter": { "main": [[{ "node": "Aggregate", "type": "main", "index": 0 }]] },
+    "Aggregate": { "main": [[{ "node": "Calculate KPIs", "type": "main", "index": 0 }]] },
+    "Calculate KPIs": { "main": [[{ "node": "Append CSV Report", "type": "main", "index": 0 }]] },
+    "Append CSV Report": { "main": [[{ "node": "Format Digest Notify", "type": "main", "index": 0 }]] },
+    "Format Digest Notify": { "main": [[{ "node": "Call '[SD] Notify'", "type": "main", "index": 0 }]] }
   },
   "active": true,
   "settings": {
@@ -269,14 +155,11 @@
     "timeSavedMode": "fixed",
     "timezone": "Asia/Kolkata",
     "callerPolicy": "workflowsFromSameOwner",
-    "executionTimeout": -1,
     "availableInMCP": false,
-    "redactCallerExecutions": true
+    "errorWorkflow": "1yLDSfFzWnYzEbkN"
   },
-  "versionId": "a29eadb5-7280-4c56-b20e-0851b92635e1",
-  "meta": {
-    "instanceId": "fed01a5ad4376786c12265c23f0d61d3b3af58abf42e2cc5891b37f91b751582"
-  },
+  "versionId": "6aa22bfc-fa43-4b7f-bb9c-a4812cc45c35",
+  "meta": { "instanceId": "fed01a5ad4376786c12265c23f0d61d3b3af58abf42e2cc5891b37f91b751582" },
   "nodeGroups": [],
   "id": "U9ApyoIJJONvEnqq",
   "tags": []

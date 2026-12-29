@@ -1,0 +1,43 @@
+{
+  "name": "[SD] Error Alert",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "id": "4f1c95bf-ca28-4154-8f4a-627739216740",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:4002/error-alert",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"workflowName\": \"{{ $json.workflow.name }}\",\n  \"workflowId\": \"{{ $json.workflow.id }}\",\n  \"executionId\": \"{{ $json.execution.id }}\",\n  \"failedNode\": \"{{ $json.execution.lastNodeExecuted }}\",\n  \"errorMessage\": \"{{ $json.execution.error.message }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [224, 0],
+      "id": "7e7acd71-d3f0-4b2b-b448-d541d8c19d1a",
+      "name": "Send Error Alert"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [[{ "node": "Send Error Alert", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": true,
+  "settings": { "executionOrder": "v1", "binaryMode": "separate" },
+  "versionId": "6f7b6a6b-bfe1-4ed0-bd58-02bc15c99ac1",
+  "meta": {
+    "instanceId": "fed01a5ad4376786c12265c23f0d61d3b3af58abf42e2cc5891b37f91b751582"
+  },
+  "nodeGroups": [],
+  "id": "1yLDSfFzWnYzEbkN",
+  "tags": []
+}

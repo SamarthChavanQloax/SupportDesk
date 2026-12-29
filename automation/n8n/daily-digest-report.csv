@@ -1,2 +1,3 @@
 runId,reportDate,generatedAt,totalTickets,open,in_progress,waiting_on_customer,resolved,closed,P1,P2,P3,P4,oldestOpenId,oldestOpenRef,oldestOpenAgeHours
 run-39,2026-12-28,2026-12-28T10:01:21.216Z,57,18,16,6,10,7,10,24,15,8,1,TCK-2026-0001,1251.3
+run-85,2026-12-29,2026-12-29T12:11:56.288Z,57,18,16,6,10,7,10,24,15,8,1,TCK-2026-0001,1277.5
