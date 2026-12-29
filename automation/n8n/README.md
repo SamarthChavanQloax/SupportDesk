@@ -96,3 +96,71 @@ LIMIT 1;
 5. **KPI & SQL Validation:** A KPI (Key Performance Indicator) measures operational health (open backlog, P1/P2 load, oldest open ticket age); we validated every n8n count and oldest ticket against read-only `GROUP BY` and `ORDER BY created_at ASC` SQL queries on `supportdesk-postgres`.
 6. **Preventing Duplicate Rows & Protecting Credentials:** Pass a deterministic `runId` (`run-$execution.id`) and check for its presence before appending to CSV/Sheets; store bearer tokens in n8n's encrypted Credential Store so exported JSON contains only credential references.
 7. **API or Email Failure:** `On Error: Stop Workflow` aborts before CSV/email nodes when the API fails so no misleading digest is sent; failed runs are logged in n8n **Executions** for inspection and retry.
+
+
+
+---
+
+# Day 27 — Reliability, Reusable Workflows & SLA Escalation (`[SD] 03 SLA escalation`)
+
+## 8. Day 27 Workflows (`automation/n8n/`)
+
+| File | Workflow Name | Purpose |
+| :--- | :--- | :--- |
+| [`01-ticket-notification.json`](01-ticket-notification.json) | `Day25 - SupportDesk Ticket Notification` | Updated to call `[SD] Notify` and use `[SD] Error Alert` |
+| [`02-daily-digest.json`](02-daily-digest.json) | `02 Daily digest` | Updated to call `[SD] Notify` and use `[SD] Error Alert` |
+| [`03-sla-escalation.json`](03-sla-escalation.json) | `[SD] 03 SLA escalation` | 15-min `Asia/Kolkata` SLA monitor, Switch routing, idempotency, internal comments |
+| [`notify-subworkflow.json`](notify-subworkflow.json) | `[SD] Notify` | Reusable notification sub-workflow with input validation & bounded retries |
+| [`error-alert.json`](error-alert.json) | `[SD] Error Alert` | Global `Error Trigger` workflow assigned to Workflows 1–3 |
+
+---
+
+## 9. SLA Policy, Routing, Idempotency & Reliability Design
+
+- **SLA Policy & Eligibility:** Uses SupportDesk's `slaDueTime` field. Tickets are eligible for escalation when:
+  - `assigneeId === null` (unassigned)
+  - `status` is not `resolved` or `closed`
+  - `Date.parse(slaDueTime) < Date.now()` (past deadline)
+- **Schedule & Timezone:** Every **15 minutes**, timezone **`Asia/Kolkata`**.
+- **Switch Routing:**
+  - `P1` → `lead-direct` (`support-lead@supportdesk.local`)
+  - `P2` → `team-escalation` (`#support-team-alerts`)
+  - `P3` / `P4` → left un-escalated
+- **Durable Idempotency & Partial Failure Recovery:**
+  - Keyed by `eventKey = sla:<ticketId>:<slaDueTime>` in [`mock-reliability-server.js`](mock-reliability-server.js) (`sla-escalation-state.json`).
+  - `notified` and `commented` flags are tracked **separately**:
+    1. `POST /sla-state/claim-notify` atomically claims `notified`.
+    2. `[SD] Notify` runs only when `claimed === true` (and passes `idempotencyKey` to `/notify`).
+    3. `Add Internal Comment` (`POST /api/tickets/:id/comments`, `isInternal: true`, `retryOnFail: false`) runs only when `commented === false`, followed by `POST /sla-state/mark-commented`.
+  - If notification succeeds and comment creation fails, retrying skips re-notifying and completes only the missing comment.
+- **Retry Settings:**
+  - Bounded `retryOnFail` (`Max Tries: 3`, `1000ms` wait) on transient HTTP calls (`Deliver Notification` in `[SD] Notify`).
+  - `retryOnFail: false` on non-idempotent `POST /api/tickets/:id/comments`.
+  - `Error Workflow = [SD] Error Alert` assigned on Workflows 1, 2, and 3.
+
+---
+
+## 10. Day 27 Test Scenarios & Verified Evidence
+
+| # | Scenario | Result |
+| :--- | :--- | :--- |
+| 1 | **Overdue unassigned `P1`** (`TCK-2026-0037`, ID `37`) | Routed to `lead-direct` (`support-lead@supportdesk.local`), internal comment added in Postgres (`is_internal = t`) |
+| 2 | **Overdue unassigned `P2`** (IDs `8, 48, 64, 66`) | Routed to `team-escalation` (`#support-team-alerts`), 4 internal comments added in Postgres |
+| 3 | **Non-overdue / Assigned / Resolved tickets** | Excluded by `Filter Eligible`; `P3`/`P4` overdue tickets excluded by `Switch` |
+| 4 | **Duplicate execution (2nd run)** | `If Not Yet Notified` took `false` branch; `notifications-log.jsonl` stayed at `5` lines and Postgres comments stayed at `5` |
+| 5 | **Partial failure recovery** | Verified with `sla:9999:2026-12-01T00:00:00.000Z`: `first_claimed=True`, `retry_claimed=False`, `retry_commented=False`, `after_mark_commented=True` |
+| 6 | **Controlled automatic failure & Error Trigger** | `Day25 - SupportDesk Ticket Notification` execution `#77`/`#87`/`#91` triggered `[SD] Error Alert`, logging `workflowName`, `executionId`, `failedNode`, and `errorMessage` to `error-alerts-log.jsonl` |
+| 7 | **Reusable `[SD] Notify` across Workflows 2 & 3** | Verified live delivery from both `[SD] 03 SLA escalation` and `02 Daily digest` (`Daily Digest (2026-12-29): Total=57...`) |
+| 8 | **Bounded retry vs. non-idempotent write** | `Deliver Notification` uses `retryOnFail: true`; `Add Internal Comment` uses `retryOnFail: false` |
+
+---
+
+## 11. Day 27 Technical Review Questions
+
+1. **What is an SLA and when should a ticket be escalated?** A Service Level Agreement defines the maximum target time to respond/resolve (`slaDueTime`). A ticket should be escalated when it is still unassigned and unresolved after `slaDueTime` has passed.
+2. **Switch vs. IF:** `IF` splits into 2 branches (`true`/`false`); `Switch` routes across multiple named outputs (`P1 Lead`, `P2 Team`, and optional fallback) cleanly in one node.
+3. **Idempotency & scheduled workflows:** Idempotency ensures running the same operation multiple times produces the same state without duplicate side effects—critical for 15-minute polling so overdue tickets aren't alerted/commented repeatedly.
+4. **Which HTTP failures should be retried?** Only transient errors (`429`, `502`, `503`, `504`, network timeouts) on safe/idempotent calls; permanent errors (`400`, `401`, `403`, `404`) should fail fast.
+5. **How Error Trigger works:** When a published workflow fails during an automatic execution, n8n invokes its assigned `Error Workflow` (`[SD] Error Alert`) with workflow name, execution ID, failed node, and error message.
+6. **How a reusable sub-workflow reduces duplication:** Centralizes input validation, formatting, and retry logic in `[SD] Notify` so Workflows 1–3 don't duplicate notification nodes.
+7. **Recovering from partially successful escalation:** Track `notified` and `commented` independently per `eventKey` so a retry skips the already-completed notification and only retries the failed comment.

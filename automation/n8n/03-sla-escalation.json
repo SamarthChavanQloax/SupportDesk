@@ -1,0 +1,290 @@
+{
+  "name": "[SD] 03 SLA escalation",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "minutes", "minutesInterval": 15 }] } },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [0, 0],
+      "id": "ab2b8c13-4855-4275-8cdc-fac8ab0ae8f8",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "http://host.docker.internal:3000/api/tickets",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": { "parameters": [{ "name": "limit", "value": "25" }] },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": { "parameters": [{ "name": "page", "value": "={{ $pageCount + 1 }}" }] },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ $response.body.meta.page >= $response.body.meta.totalPages }}"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [224, 0],
+      "id": "d27164ad-dca6-4fcc-8ccc-602227b968e6",
+      "name": "Fetch Tickets1",
+      "credentials": { "httpHeaderAuth": { "id": "0ItN9FAQETA74Xad", "name": "Header Auth account 3" } }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 },
+                "conditions": [{ "leftValue": "={{ $json.priority }}", "rightValue": "P1", "operator": { "type": "string", "operation": "equals" }, "id": "d4d77137-b179-48df-b9cd-b60ff6e5f8a9" }],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "P1 Lead"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 },
+                "conditions": [{ "id": "355a5b21-9384-46e2-81a1-2ad23d450631", "leftValue": "={{ $json.priority }}", "rightValue": "P2", "operator": { "type": "string", "operation": "equals", "name": "filter.operator.equals" } }],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "P2 Team"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [912, 0],
+      "id": "858d282e-9b98-4d04-9f82-28b7ac9e4fd3",
+      "name": "Route Priority"
+    },
+    {
+      "parameters": { "fieldToSplitOut": "data", "options": {} },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [448, 0],
+      "id": "10b4364d-f170-4495-ad47-44fe209ba7fb",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 },
+          "conditions": [
+            {
+              "id": "795299b8-b48e-42b4-acc4-a2b1ccbd9b49",
+              "leftValue": "={{ $json.assigneeId === null && !['resolved', 'closed'].includes($json.status) && Boolean($json.slaDueTime) && Date.parse($json.slaDueTime) < Date.now() }}",
+              "rightValue": "",
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [672, 0],
+      "id": "b7e3606c-4ba4-48b9-b6ca-459371165d5d",
+      "name": "Filter Eligible"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "61c105b3-c482-4c35-8f3e-b3f595d6dac2", "name": "channel", "value": "lead-direct", "type": "string" },
+            { "id": "37414363-eefa-4d29-add3-943b292dd805", "name": "recipient", "value": "support-lead@supportdesk.local", "type": "string" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [1136, -96],
+      "id": "f38f4242-d729-42c1-b42c-8beadb8b6d0a",
+      "name": "Prepare P1 Escalation"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "baf384cc-2595-4d47-95b1-66411f44f01d", "name": "channel", "value": "team-escalation", "type": "string" },
+            { "id": "1807df28-c13b-4163-9a32-b9099e94cf0a", "name": "recipient", "value": "#support-team-alerts", "type": "string" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [1136, 96],
+      "id": "3aec2d72-5658-4876-8586-79ab6dc29396",
+      "name": "Prepare P2 Escalation"
+    },
+    {
+      "parameters": {
+        "jsCode": "const nowMs = Date.now();\nreturn $input.all().map((item) => {\n  const t = item.json;\n  const dueMs = Date.parse(t.slaDueTime);\n  const overdueHours = Number.isNaN(dueMs)\n    ? 0\n    : Math.max(0, Math.round(((nowMs - dueMs) / 3600000) * 10) / 10);\n  const channel = t.channel || (t.priority === 'P1' ? 'lead-direct' : 'team-escalation');\n  const recipient = t.recipient || (t.priority === 'P1' ? 'support-lead@supportdesk.local' : '#support-team-alerts');\n  const eventKey = `sla:${t.id}:${t.slaDueTime}`;\n  const alertMessage = `SLA BREACH [${t.priority}] Ticket ${t.reference} (ID ${t.id}) unassigned past deadline ${t.slaDueTime} (overdue by ${overdueHours}h)`;\n  const commentBody = `[SLA Escalated] Priority ${t.priority} ticket exceeded SLA deadline (${t.slaDueTime}, overdue by ${overdueHours}h) while unassigned. Escalated to ${recipient}.`;\n  return {\n    json: {\n      id: t.id,\n      reference: t.reference,\n      priority: t.priority,\n      slaDueTime: t.slaDueTime,\n      overdueHours,\n      eventKey,\n      channel,\n      recipient,\n      alertMessage,\n      commentBody,\n    },\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1360, -96],
+      "id": "7d223dfa-4960-48bb-a3a0-d6bbfeb477d2",
+      "name": "Build Escalation Details"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:4002/sla-state/claim-notify",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"eventKey\": \"{{ $json.eventKey }}\" }",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [1584, -96],
+      "id": "a4b035a4-5066-4465-af81-9ba407cff226",
+      "name": "Claim Notification"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 },
+          "conditions": [{ "id": "a98587d3-4d8d-4b3b-8ff9-98f79480ec8c", "leftValue": "={{ $json.claimed }}", "rightValue": "", "operator": { "type": "boolean", "operation": "true", "singleValue": true } }],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [1808, -96],
+      "id": "ec6ad5c8-902f-4e71-8219-3298bcf0843b",
+      "name": "If Not Yet Notified"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "6b953a1b-2ae1-4922-924c-cbd1ff2a4439", "name": "channel", "value": "={{ $('Build Escalation Details').item.json.channel }}", "type": "string" },
+            { "id": "469ecc63-d9a4-4cae-93c3-6b2e5b0f6506", "name": "recipient", "value": "={{ $('Build Escalation Details').item.json.recipient }}", "type": "string" },
+            { "id": "8b2a389a-7c2e-4c28-bd89-bb6319acccf1", "name": "message", "value": "={{ $('Build Escalation Details').item.json.alertMessage }}", "type": "string" },
+            { "id": "9a1407db-e90f-4b6f-940c-33eb8001646b", "name": "idempotencyKey", "value": "={{ $('Build Escalation Details').item.json.eventKey }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [2032, -192],
+      "id": "5ace00b1-dceb-48f7-b5a8-21a801cba20d",
+      "name": "Format Notify Input"
+    },
+    {
+      "parameters": {
+        "workflowId": { "__rl": true, "value": "VzPNiDTzFLNEmYcq", "mode": "list", "cachedResultUrl": "/workflow/VzPNiDTzFLNEmYcq", "cachedResultName": "[SD] Notify" },
+        "workflowInputs": { "mappingMode": "defineBelow", "value": {}, "matchingColumns": [], "schema": [], "attemptToConvertTypes": false, "convertFieldsToString": true },
+        "mode": "each",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [2256, -192],
+      "id": "3c4927f3-110f-4c84-a9aa-17f4e1681019",
+      "name": "Call '[SD] Notify'"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 },
+          "conditions": [{ "id": "734d5808-04b0-4985-b919-00929549e555", "leftValue": "={{ $('Claim Notification').item.json.commented }}", "rightValue": "", "operator": { "type": "boolean", "operation": "false", "singleValue": true } }],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [2480, -192],
+      "id": "3730b94a-3f32-4337-a801-0b8dec38b91f",
+      "name": "If Not Yet Commented"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://host.docker.internal:3000/api/tickets/{{ $('Build Escalation Details').item.json.id }}/comments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"body\": \"{{ $('Build Escalation Details').item.json.commentBody }}\",\n  \"isInternal\": true\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [2704, -288],
+      "id": "6e1644d1-8588-42b4-8bec-d22838f38439",
+      "name": "Add Internal Comment",
+      "retryOnFail": false,
+      "credentials": { "httpHeaderAuth": { "id": "0ItN9FAQETA74Xad", "name": "Header Auth account 3" } }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:4002/sla-state/mark-commented",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"eventKey\": \"{{ $('Build Escalation Details').item.json.eventKey }}\" }",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [2928, -288],
+      "id": "d9742883-822b-4adb-b7ab-a5297f6a891e",
+      "name": "Mark Commented"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": { "main": [[{ "node": "Fetch Tickets1", "type": "main", "index": 0 }]] },
+    "Fetch Tickets1": { "main": [[{ "node": "Split Out", "type": "main", "index": 0 }]] },
+    "Split Out": { "main": [[{ "node": "Filter Eligible", "type": "main", "index": 0 }]] },
+    "Filter Eligible": { "main": [[{ "node": "Route Priority", "type": "main", "index": 0 }]] },
+    "Route Priority": {
+      "main": [
+        [{ "node": "Prepare P1 Escalation", "type": "main", "index": 0 }],
+        [{ "node": "Prepare P2 Escalation", "type": "main", "index": 0 }]
+      ]
+    },
+    "Prepare P1 Escalation": { "main": [[{ "node": "Build Escalation Details", "type": "main", "index": 0 }]] },
+    "Prepare P2 Escalation": { "main": [[{ "node": "Build Escalation Details", "type": "main", "index": 0 }]] },
+    "Build Escalation Details": { "main": [[{ "node": "Claim Notification", "type": "main", "index": 0 }]] },
+    "Claim Notification": { "main": [[{ "node": "If Not Yet Notified", "type": "main", "index": 0 }]] },
+    "If Not Yet Notified": { "main": [[{ "node": "Format Notify Input", "type": "main", "index": 0 }]] },
+    "Format Notify Input": { "main": [[{ "node": "Call '[SD] Notify'", "type": "main", "index": 0 }]] },
+    "Call '[SD] Notify'": { "main": [[{ "node": "If Not Yet Commented", "type": "main", "index": 0 }]] },
+    "If Not Yet Commented": { "main": [[{ "node": "Add Internal Comment", "type": "main", "index": 0 }]] },
+    "Add Internal Comment": { "main": [[{ "node": "Mark Commented", "type": "main", "index": 0 }]] }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "1yLDSfFzWnYzEbkN",
+    "timezone": "Asia/Kolkata",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "89f97a94-1537-48f7-93be-efc93a54aa20",
+  "meta": { "instanceId": "fed01a5ad4376786c12265c23f0d61d3b3af58abf42e2cc5891b37f91b751582" },
+  "nodeGroups": [],
+  "id": "V5VGLAljLaHhsYQC",
+  "tags": []
+}
