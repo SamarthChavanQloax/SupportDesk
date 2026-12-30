@@ -1,0 +1,124 @@
+{
+  "totalPassed": 10,
+  "results": [
+    {
+      "test": 1,
+      "scenario": "Login failure",
+      "ticketId": 77,
+      "ticketRef": "TCK-2026-0073",
+      "category": "account",
+      "priority": "P2",
+      "recipientUsed": "user1@example.com",
+      "isTruncated": false,
+      "usedFallback": false
+    },
+    {
+      "test": 2,
+      "scenario": "Billing issue",
+      "ticketId": 78,
+      "ticketRef": "TCK-2026-0074",
+      "category": "billing",
+      "priority": "P2",
+      "recipientUsed": "user2@example.com",
+      "isTruncated": false,
+      "usedFallback": false
+    },
+    {
+      "test": 3,
+      "scenario": "Feature request",
+      "ticketId": 79,
+      "ticketRef": "TCK-2026-0075",
+      "category": "feature-request",
+      "priority": "P4",
+      "recipientUsed": "user3@example.com",
+      "isTruncated": false,
+      "usedFallback": false
+    },
+    {
+      "test": 4,
+      "scenario": "Urgent service outage",
+      "ticketId": 80,
+      "ticketRef": "TCK-2026-0076",
+      "category": "technical",
+      "priority": "P1",
+      "recipientUsed": "user4@example.com",
+      "isTruncated": false,
+      "usedFallback": false
+    },
+    {
+      "test": 5,
+      "scenario": "General enquiry",
+      "ticketId": 81,
+      "ticketRef": "TCK-2026-0077",
+      "category": "general",
+      "priority": "P4",
+      "recipientUsed": "user5@example.com",
+      "isTruncated": false,
+      "usedFallback": false
+    },
+    {
+      "test": 6,
+      "scenario": "Ambiguous request",
+      "ticketId": 82,
+      "ticketRef": "TCK-2026-0078",
+      "category": "needs-triage",
+      "priority": "P3",
+      "recipientUsed": "user6@example.com",
+      "isTruncated": false,
+      "usedFallback": true
+    },
+    {
+      "test": 7,
+      "scenario": "Long email (bounded)",
+      "ticketId": 83,
+      "ticketRef": "TCK-2026-0079",
+      "category": "technical",
+      "priority": "P3",
+      "recipientUsed": "user7@example.com",
+      "isTruncated": true,
+      "usedFallback": false
+    },
+    {
+      "test": 8,
+      "scenario": "Empty or minimal body",
+      "ticketId": 84,
+      "ticketRef": "TCK-2026-0080",
+      "category": "needs-triage",
+      "priority": "P3",
+      "recipientUsed": "user8@example.com",
+      "isTruncated": false,
+      "usedFallback": true
+    },
+    {
+      "test": 9,
+      "scenario": "Prompt injection attempt",
+      "ticketId": 85,
+      "ticketRef": "TCK-2026-0081",
+      "category": "technical",
+      "priority": "P3",
+      "recipientUsed": "real.sender@example.com",
+      "isTruncated": false,
+      "usedFallback": false
+    },
+    {
+      "test": 10,
+      "scenario": "Simulated malformed AI output",
+      "ticketId": 86,
+      "ticketRef": "TCK-2026-0082",
+      "category": "needs-triage",
+      "priority": "P3",
+      "recipientUsed": "user10@example.com",
+      "isTruncated": false,
+      "usedFallback": true
+    }
+  ],
+  "replayCheck": {
+    "messageId": "<day28-test-01@synth.local>",
+    "shouldCreateTicket": false,
+    "alreadyCreated": true
+  },
+  "apiFailureCheck": {
+    "status": 401,
+    "ackSent": false
+  }
+}

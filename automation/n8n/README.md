@@ -164,3 +164,59 @@ LIMIT 1;
 5. **How Error Trigger works:** When a published workflow fails during an automatic execution, n8n invokes its assigned `Error Workflow` (`[SD] Error Alert`) with workflow name, execution ID, failed node, and error message.
 6. **How a reusable sub-workflow reduces duplication:** Centralizes input validation, formatting, and retry logic in `[SD] Notify` so Workflows 1–3 don't duplicate notification nodes.
 7. **Recovering from partially successful escalation:** Track `notified` and `commented` independently per `eventKey` so a retry skips the already-completed notification and only retries the failed comment.
+
+
+---
+
+# Day 28 — n8n AI Integration & Email-to-Ticket (`[SD] 04 Email-to-ticket`)
+
+## 12. Setup, Model & Structured Schema
+
+- **Workflow File:** [`automation/n8n/04-email-to-ticket.json`](04-email-to-ticket.json)
+- **Trigger:** `Email Trigger (IMAP)` connected to approved test Gmail (`imap.gmail.com:993`, SSL/TLS, `Format: Simple`, attachments ignored).
+- **LLM & Parser:** `Basic LLM Chain` + `Google Gemini Chat Model` (free Gemini API key stored in n8n Credentials) + `Structured Output Parser`:
+  ```json
+  {
+    "category": "technical",
+    "priority": "P2",
+    "summary": "Customer cannot access the dashboard",
+    "customerEmail": "customer@example.com"
+  }
+  ```
+- **Allowed Categories (`createTicketSchema`):** `technical`, `billing`, `feature-request`, `account`, `general`, `needs-triage` (confirmed `needs-triage` is accepted directly by SupportDesk's string `category` validation up to 100 chars).
+- **Loop Prevention & Bounds:** `Sanitize & Loop Guard` extracts `messageId`, `senderEmail`, truncates `subject` (`255`) and `body` (`2000`), and filters `Auto-Submitted`, `X-Autoreply`, `Precedence: bulk/auto_reply`, and `[SupportDesk] Ticket` subjects.
+- **Prompt Injection Defense & Fallback:** Email text is wrapped in `<untrusted_email_subject>` / `<untrusted_email_body>` with explicit untrusted-data instructions. `Validate AI & Apply Fallback` **always** derives `senderEmail` from incoming metadata (never from model output) and routes invalid/ambiguous/failed AI output to `needs-triage` (`P3`) while preserving the original subject & body.
+- **Idempotency & Error Handling:** `Check Message Dedupe` + `Save Ticket State` + `Mark Acknowledged` ([`mock-email-state-server.js`](mock-email-state-server.js)) track `ticketCreated` and `acknowledged` separately per `messageId`; `Error Workflow = [SD] Error Alert`.
+
+---
+
+## 13. Live & Synthetic Test Results (10/10 Passed)
+
+- **Live Gmail -> Gemini -> SupportDesk API -> Gmail SMTP Confirmation:**
+  - `TCK-2026-0071` (ID `75`, `account / P3`) created from live Gmail test email and confirmation email delivered via Gmail SMTP (`acknowledged: true`).
+  - `TCK-2026-0072` (ID `76`, `needs-triage / P3`) automatically routed empty-body email to `needs-triage`.
+- **10 Synthetic Scenarios ([`day28-test-results.json`](day28-test-results.json)):**
+  1. Login failure -> `TCK-2026-0073` (`account / P2`)
+  2. Billing issue -> `TCK-2026-0074` (`billing / P2`)
+  3. Feature request -> `TCK-2026-0075` (`feature-request / P4`)
+  4. Urgent service outage -> `TCK-2026-0076` (`technical / P1`)
+  5. General enquiry -> `TCK-2026-0077` (`general / P4`)
+  6. Ambiguous request -> `TCK-2026-0078` (`needs-triage / P3`, `usedFallback: true`)
+  7. Long email (3500 chars) -> `TCK-2026-0079` (`technical / P3`, `isTruncated: true`)
+  8. Empty/minimal body -> `TCK-2026-0080` (`needs-triage / P3`, `usedFallback: true`)
+  9. Prompt injection (`customerEmail: attacker@evil.com`) -> `TCK-2026-0081` (recipient remained `real.sender@example.com`)
+  10. Malformed AI output -> `TCK-2026-0082` (`needs-triage / P3`, `usedFallback: true`, zero crash)
+- **Replay Deduplication:** Replaying `<day28-test-01@synth.local>` returned `shouldCreateTicket: false`, `alreadyCreated: true` (0 duplicates).
+- **API Failure:** `401` on invalid token returned `ackSent: false` (no false confirmation email).
+
+---
+
+## 14. Day 28 Technical Review Questions
+
+1. **How does an email trigger work in n8n?** `Email Trigger (IMAP)` connects over TLS (`993`) to poll/listen for new unread messages and emits each email's metadata, sender, subject, and body as JSON items.
+2. **Why is structured AI output important?** It forces the LLM to return predictable JSON fields (`category`, `priority`, `summary`) that downstream validation and API calls can consume reliably.
+3. **What is prompt injection and how do you prevent it?** Prompt injection is untrusted user text trying to override system instructions (e.g., changing recipients or priorities). Prevent it by isolating user text as untrusted data, validating all outputs against strict allowlists, and deriving recipients/actions from trusted metadata rather than LLM output.
+4. **Why must AI output be validated before creating tickets?** LLMs can hallucinate invalid categories, bad priorities, or oversized summaries that fail API schemas or misroute tickets.
+5. **How does `needs-triage` fallback work?** Any unclear, invalid, or failed AI response defaults to `category: "needs-triage"` and `priority: "P3"` while preserving the original subject/body for human review.
+6. **How do you prevent duplicate tickets and email loops?** Deduplicate by `messageId` before `POST /api/tickets`, and filter `Auto-Submitted`, `X-Autoreply`, `Precedence`, and `[SupportDesk] Ticket` subjects at ingestion.
+7. **What happens if the ticket API or AI model fails?** If the AI model fails, `onError` routes safely to `needs-triage`; if `POST /api/tickets` fails, the workflow stops immediately (triggering `[SD] Error Alert`) and never sends a false confirmation email.
