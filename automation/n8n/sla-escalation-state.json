@@ -52,5 +52,41 @@
     "commented": true,
     "notifiedAt": "2026-12-29T12:36:06.441Z",
     "commentedAt": "2026-12-29T12:36:06.473Z"
+  },
+  "notify:email:<CAAzjawfLS9q5sKCkLMc1cYBHJQEnANSt-UNYboRKpokfuD9t9g@mail.gmail.com>": {
+    "deliveredAt": "2026-12-30T11:07:37.405Z"
+  },
+  "notify:email:<QA_ILD5FRVmqICc54kW07Q@geopod-ismtpd-6>": {
+    "deliveredAt": "2026-12-30T11:08:40.392Z"
+  },
+  "notify:email:<day28-test-01@synth.local>": {
+    "deliveredAt": "2026-12-30T11:10:26.374Z"
+  },
+  "notify:email:<day28-test-02@synth.local>": {
+    "deliveredAt": "2026-12-30T11:10:26.402Z"
+  },
+  "notify:email:<day28-test-03@synth.local>": {
+    "deliveredAt": "2026-12-30T11:10:26.427Z"
+  },
+  "notify:email:<day28-test-04@synth.local>": {
+    "deliveredAt": "2026-12-30T11:10:26.450Z"
+  },
+  "notify:email:<day28-test-05@synth.local>": {
+    "deliveredAt": "2026-12-30T11:10:26.471Z"
+  },
+  "notify:email:<day28-test-06@synth.local>": {
+    "deliveredAt": "2026-12-30T11:10:26.493Z"
+  },
+  "notify:email:<day28-test-07@synth.local>": {
+    "deliveredAt": "2026-12-30T11:10:26.514Z"
+  },
+  "notify:email:<day28-test-08@synth.local>": {
+    "deliveredAt": "2026-12-30T11:10:26.535Z"
+  },
+  "notify:email:<day28-test-09@synth.local>": {
+    "deliveredAt": "2026-12-30T11:10:26.555Z"
+  },
+  "notify:email:<day28-test-10@synth.local>": {
+    "deliveredAt": "2026-12-30T11:10:26.575Z"
   }
 }

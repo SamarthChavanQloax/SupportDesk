@@ -1,0 +1,106 @@
+{
+  "<sdDu4eyqnGp-iJAUeyPZxQ@notifications.google.com>": {
+    "ticketCreated": true,
+    "ticketId": 74,
+    "ticketReference": "TCK-2026-0070",
+    "acknowledged": true,
+    "createdAt": "2026-12-30T11:03:51.937Z",
+    "acknowledgedAt": "2026-12-30T11:03:54.396Z"
+  },
+  "<CAAzjawfLS9q5sKCkLMc1cYBHJQEnANSt-UNYboRKpokfuD9t9g@mail.gmail.com>": {
+    "ticketCreated": true,
+    "ticketId": 75,
+    "ticketReference": "TCK-2026-0071",
+    "acknowledged": true,
+    "createdAt": "2026-12-30T11:07:34.883Z",
+    "acknowledgedAt": "2026-12-30T11:07:37.357Z"
+  },
+  "<QA_ILD5FRVmqICc54kW07Q@geopod-ismtpd-6>": {
+    "ticketCreated": true,
+    "ticketId": 76,
+    "ticketReference": "TCK-2026-0072",
+    "acknowledged": true,
+    "createdAt": "2026-12-30T11:08:37.643Z",
+    "acknowledgedAt": "2026-12-30T11:08:40.353Z"
+  },
+  "<day28-test-01@synth.local>": {
+    "ticketCreated": true,
+    "ticketId": 77,
+    "ticketReference": "TCK-2026-0073",
+    "acknowledged": true,
+    "createdAt": "2026-12-30T11:10:26.368Z",
+    "acknowledgedAt": "2026-12-30T11:10:26.378Z"
+  },
+  "<day28-test-02@synth.local>": {
+    "ticketCreated": true,
+    "ticketId": 78,
+    "ticketReference": "TCK-2026-0074",
+    "acknowledged": true,
+    "createdAt": "2026-12-30T11:10:26.399Z",
+    "acknowledgedAt": "2026-12-30T11:10:26.407Z"
+  },
+  "<day28-test-03@synth.local>": {
+    "ticketCreated": true,
+    "ticketId": 79,
+    "ticketReference": "TCK-2026-0075",
+    "acknowledged": true,
+    "createdAt": "2026-12-30T11:10:26.423Z",
+    "acknowledgedAt": "2026-12-30T11:10:26.430Z"
+  },
+  "<day28-test-04@synth.local>": {
+    "ticketCreated": true,
+    "ticketId": 80,
+    "ticketReference": "TCK-2026-0076",
+    "acknowledged": true,
+    "createdAt": "2026-12-30T11:10:26.447Z",
+    "acknowledgedAt": "2026-12-30T11:10:26.453Z"
+  },
+  "<day28-test-05@synth.local>": {
+    "ticketCreated": true,
+    "ticketId": 81,
+    "ticketReference": "TCK-2026-0077",
+    "acknowledged": true,
+    "createdAt": "2026-12-30T11:10:26.468Z",
+    "acknowledgedAt": "2026-12-30T11:10:26.474Z"
+  },
+  "<day28-test-06@synth.local>": {
+    "ticketCreated": true,
+    "ticketId": 82,
+    "ticketReference": "TCK-2026-0078",
+    "acknowledged": true,
+    "createdAt": "2026-12-30T11:10:26.490Z",
+    "acknowledgedAt": "2026-12-30T11:10:26.496Z"
+  },
+  "<day28-test-07@synth.local>": {
+    "ticketCreated": true,
+    "ticketId": 83,
+    "ticketReference": "TCK-2026-0079",
+    "acknowledged": true,
+    "createdAt": "2026-12-30T11:10:26.511Z",
+    "acknowledgedAt": "2026-12-30T11:10:26.518Z"
+  },
+  "<day28-test-08@synth.local>": {
+    "ticketCreated": true,
+    "ticketId": 84,
+    "ticketReference": "TCK-2026-0080",
+    "acknowledged": true,
+    "createdAt": "2026-12-30T11:10:26.532Z",
+    "acknowledgedAt": "2026-12-30T11:10:26.538Z"
+  },
+  "<day28-test-09@synth.local>": {
+    "ticketCreated": true,
+    "ticketId": 85,
+    "ticketReference": "TCK-2026-0081",
+    "acknowledged": true,
+    "createdAt": "2026-12-30T11:10:26.552Z",
+    "acknowledgedAt": "2026-12-30T11:10:26.558Z"
+  },
+  "<day28-test-10@synth.local>": {
+    "ticketCreated": true,
+    "ticketId": 86,
+    "ticketReference": "TCK-2026-0082",
+    "acknowledged": true,
+    "createdAt": "2026-12-30T11:10:26.572Z",
+    "acknowledgedAt": "2026-12-30T11:10:26.578Z"
+  }
+}
