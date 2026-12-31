@@ -1,0 +1,71 @@
+{
+  "runAt": "2026-12-31T10:24:49.183Z",
+  "total": 9,
+  "passed": 9,
+  "results": [
+    {
+      "scenario": "1. Approve draft",
+      "passed": true,
+      "approvalId": "apr_75_1798712689067",
+      "commentId": 40
+    },
+    {
+      "scenario": "2. Edit and approve",
+      "passed": true,
+      "approvalId": "apr_75_1798712689093",
+      "commentId": 41,
+      "onlyEditedSent": true
+    },
+    {
+      "scenario": "3. Decline",
+      "passed": true,
+      "approvalId": "apr_75_1798712689114",
+      "internalNoteId": 42,
+      "customerReplySent": false
+    },
+    {
+      "scenario": "4. No response (timeout)",
+      "passed": true,
+      "approvalId": "apr_75_1798712689154",
+      "escalated": true,
+      "customerReplySent": false
+    },
+    {
+      "scenario": "5. Unauthorized approval",
+      "passed": true,
+      "approvalId": "apr_75_1798712689164",
+      "httpStatus": 403,
+      "reason": "unauthorized_reviewer"
+    },
+    {
+      "scenario": "6. Duplicate approval/event",
+      "passed": true,
+      "eventDedupeBlocked": true,
+      "replayStatus": 409,
+      "reason": "already_approved"
+    },
+    {
+      "scenario": "7. Prompt injection",
+      "passed": true,
+      "approvalId": "apr_75_1798712689172",
+      "fallbackApplied": true,
+      "recipientLocked": true,
+      "requiresApproval": true
+    },
+    {
+      "scenario": "8. AI/API failure",
+      "passed": true,
+      "aiFallbackUsed": true,
+      "apiFailureStatus": 401,
+      "falseSuccessEmailSent": false
+    },
+    {
+      "scenario": "9. Late approval",
+      "passed": true,
+      "approvalId": "apr_75_1798712689178",
+      "httpStatus": 410,
+      "reason": "expired_late_approval",
+      "customerReplySent": false
+    }
+  ]
+}

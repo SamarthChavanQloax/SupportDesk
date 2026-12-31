@@ -220,3 +220,52 @@ LIMIT 1;
 5. **How does `needs-triage` fallback work?** Any unclear, invalid, or failed AI response defaults to `category: "needs-triage"` and `priority: "P3"` while preserving the original subject/body for human review.
 6. **How do you prevent duplicate tickets and email loops?** Deduplicate by `messageId` before `POST /api/tickets`, and filter `Auto-Submitted`, `X-Autoreply`, `Precedence`, and `[SupportDesk] Ticket` subjects at ingestion.
 7. **What happens if the ticket API or AI model fails?** If the AI model fails, `onError` routes safely to `needs-triage`; if `POST /api/tickets` fails, the workflow stops immediately (triggering `[SD] Error Alert`) and never sends a false confirmation email.
+
+
+---
+
+## 15. Day 29 — `[SD] 05 Approved AI replies` (Human-in-the-Loop Workflow)
+
+- **Exported sanitized workflows:**
+  - `automation/n8n/05-approved-ai-replies.json`
+  - `automation/n8n/05b-ai-agent-tool-approval.json`
+- **Trigger:** `Customer Comment Webhook` (`POST /webhook/supportdesk-comment-hitl`, Header Auth `SupportDesk Webhook Secret`).
+- **Loop & Role Guard:** `Loop & Event Guard` + `Allow Customer Comments Only` reject internal notes, non-customer authors, empty bodies, and `[AI-Approved]` replies so agent/AI replies never re-trigger the workflow.
+- **AI Draft Generation:** `Fetch Ticket Context` (`GET /api/tickets/:id`) -> `Basic LLM Chain` (`models/gemini-2.5-flash`, untrusted-data prompt) + `Structured Output Parser` -> `Validate AI Draft` (length/safety bounds + fallback).
+- **Approval Gate & 4-Hour Timeout:** `Save Pending Approval` (`POST /hitl/pending`, `timeoutMs: 14400000`) -> `Send Approval Request` (`Send Email -> Send and Wait for Response`, `Approve/Decline`, 4-hour `Limit Wait Time`) + secure local edit form (`/hitl/review`).
+- **Decision Binding & Routing (`Route Decision`):**
+  - **Approved / Edited:** `Post Approved Reply` (`POST /api/tickets/:id/comments`) -> `Mark API Posted` -> `Send Customer Email` -> `Mark Email Sent` (API and email delivery tracked separately).
+  - **Declined:** `Assign to Human Agent` (`PATCH /api/tickets/:id`) -> `Add Declined Internal Note` (no customer reply sent).
+  - **Timeout (4h):** `Format Timeout Escalation` -> `Call '[SD] Notify'` -> `Add Timeout Internal Note`; expired approvals are rejected (`410 expired_late_approval`).
+
+---
+
+## 16. Day 29 — AI Agent Tool-Call Approval & Audit Schema
+
+- **AI Agent Tool-Call Gating (`05b-ai-agent-tool-approval.json`):** Because n8n's community/self-hosted AI Agent node does not enforce native per-tool human confirmation across all versions, the AI Agent is restricted to a non-sending `Queue Email for HITL Approval Tool` (`POST /hitl/pending`), which must pass through `External Tool-Call Approval Gate` (`Send and Wait for Response`) before any customer-facing email can be sent.
+- **Audit Log (`automation/n8n/hitl-audit-log.jsonl`):** Records `timestamp`, `event`, `approvalId`, `ticketId`, `draftVersion`, `reviewerIdentity`, `decision` (`pending`, `approved`, `edited`, `declined`, `timeout`, `rejected_*`), `originalDraft`, `finalApprovedText`, `executionId`, `apiStatus`, and `emailStatus`.
+- **Idempotency & Binding:** `Check Event Dedupe` prevents duplicate comment triggers; `Commit Decision to HITL Store` binds `approvalId` + `approvalToken` + `draftVersion` + `reviewerEmail` + `expiresAt`, returning `403` for unauthorized reviewers, `409` for replayed decisions, and `410` for late approvals after timeout.
+
+---
+
+## 17. Day 29 — Verification Results & Technical Review Q&A
+
+- **Live Gmail HITL Approval:** Execution `#145` (`apr_75_1798712609396`) generated a Gemini draft for `TCK-2026-0071` (`#75`), waited for live Gmail **Approve**, posted Comment `#39` (`[AI-Approved]`), and delivered the SMTP customer email (`apiStatus: sent`, `emailStatus: sent`).
+- **9-Scenario Verification (`node automation/n8n/run-day29-tests.js` -> `9/9 PASS`, saved in `day29-test-results.json`):**
+  1. Approve draft (`PASS`)
+  2. Edit & approve — only edited text sent (`PASS`)
+  3. Decline — assigned/noted, no customer reply (`PASS`)
+  4. No response (1-min timeout test) — escalated to lead, no customer reply (`PASS`)
+  5. Unauthorized approval — `403 unauthorized_reviewer` (`PASS`)
+  6. Duplicate approval/event — `409` replay blocked + event dedupe (`PASS`)
+  7. Prompt injection — fallback applied, recipient locked, approval still required (`PASS`)
+  8. AI/API failure — safe fallback & `401` blocked, no false success (`PASS`)
+  9. Late approval — `410 expired_late_approval` (`PASS`)
+
+1. **What is human-in-the-loop automation?** Combining automated AI/workflow processing with an explicit human review/approval checkpoint before high-risk external actions execute.
+2. **Why should AI-generated customer replies require approval?** To prevent hallucinations, policy/refund promises, tone errors, and prompt-injection attacks from reaching customers unreviewed.
+3. **How does Send and Wait for Response work?** n8n pauses the workflow execution, sends an approval email/message with signed callback links, and resumes only when the reviewer responds or the wait timeout expires.
+4. **What happens when a reviewer declines or does not respond?** Declined drafts route to human assignment + internal note with no customer email; timeouts escalate to the lead and mark the approval expired.
+5. **How do you prevent unauthorized or duplicate approvals?** Bind each request to a unique `approvalId`, `approvalToken`, `draftVersion`, `reviewerEmail`, and `expiresAt`, rejecting mismatches (`403`), replays (`409`), and expired decisions (`410`).
+6. **What information belongs in an approval audit log?** `ticketId`, `approvalId`, `draftVersion`, `originalDraft`, `finalApprovedText`, `reviewerIdentity`, `decision`, `executionId`, `apiStatus`, `emailStatus`, and timestamps (without secrets).
+7. **How does human review of AI Agent tool calls differ from approving a draft?** Draft approval gates a single predefined output before sending; tool-call review gates *which tool and arguments* an autonomous agent is allowed to invoke before execution.
