@@ -1,0 +1,109 @@
+{
+  "name": "[SD] 05B AI Agent Tool-Call Approval Demo",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "id": "agent-demo-trigger",
+      "name": "Manual Trigger"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "Draft a support reply for ticket TCK-2026-0071 and request human approval before sending to the test recipient.",
+        "options": {
+          "systemMessage": "You may draft replies, but you MUST NEVER send a customer email directly. Always route proposed email actions through the external HITL Approval Gate."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.8,
+      "position": [240, 0],
+      "id": "agent-demo-node",
+      "name": "SupportDesk AI Agent"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [240, 180],
+      "id": "agent-demo-gemini",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "REDACTED_CREDENTIAL_ID",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "name": "queue_email_for_human_approval",
+        "description": "Queues a proposed customer email in the HITL store for authorized reviewer approval. Never sends directly.",
+        "method": "POST",
+        "url": "http://host.docker.internal:4004/hitl/pending",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"ticketId\": 75,\n  \"ticketReference\": \"TCK-2026-0071\",\n  \"reviewerEmail\": \"<REVIEWER_TEST_GMAIL>\",\n  \"originalDraft\": {{ JSON.stringify($fromAI('draftReply')) }},\n  \"draftVersion\": 1,\n  \"timeoutMs\": 14400000\n}"
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [420, 180],
+      "id": "agent-demo-tool",
+      "name": "Queue Email for HITL Approval Tool"
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "fromEmail": "<REVIEWER_TEST_GMAIL>",
+        "toEmail": "<REVIEWER_TEST_GMAIL>",
+        "subject": "[AI Agent Tool Approval] Confirm Send Email Tool Execution",
+        "message": "An AI Agent requested to send a customer reply. Approve or Decline before any SMTP call executes.",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "resumeAmount": 4
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.2,
+      "position": [520, 0],
+      "id": "agent-demo-wait",
+      "name": "External Tool-Call Approval Gate",
+      "credentials": {
+        "smtp": {
+          "id": "REDACTED_CREDENTIAL_ID",
+          "name": "SMTP account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [[{ "node": "SupportDesk AI Agent", "type": "main", "index": 0 }]]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [[{ "node": "SupportDesk AI Agent", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "Queue Email for HITL Approval Tool": {
+      "ai_tool": [[{ "node": "SupportDesk AI Agent", "type": "ai_tool", "index": 0 }]]
+    },
+    "SupportDesk AI Agent": {
+      "main": [[{ "node": "External Tool-Call Approval Gate", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "tags": []
+}
